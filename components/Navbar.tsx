@@ -85,14 +85,23 @@ export const Navbar = () => {
             Hospitals Near Me
           </Link>
 
-          <ProtectedLink
-            href="/appointments/hospitals"
-            requiredRoles={["PATIENT", "DOCTOR", "HOSPITAL_STAFF", "HOSPITAL_ADMIN", "SUPER_ADMIN"]}
-            className="ml-1 px-3.5 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
-          >
-            <Calendar className="h-4 w-4" />
-            Book Appointment
-          </ProtectedLink>
+          {session ? (
+            <Link
+              href="/dashboard"
+              className="ml-1 px-3.5 py-2 rounded-lg text-sm font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition-all flex items-center gap-1.5 shadow-sm"
+            >
+              <Building2 className="h-4 w-4 text-emerald-700" />
+              My Dashboard
+            </Link>
+          ) : (
+            <Link
+              href="/login"
+              className="ml-1 px-3.5 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
+            >
+              <Calendar className="h-4 w-4" />
+              Book Appointment
+            </Link>
+          )}
 
           {/* Admin dropdown */}
           {session && (userRole === "HOSPITAL_ADMIN" || userRole === "HOSPITAL_STAFF" || userRole === "SUPER_ADMIN") && (
@@ -145,21 +154,17 @@ export const Navbar = () => {
         <div className="hidden md:flex items-center gap-3">
           {!session ? (
             <>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="text-slate-600 font-medium"
-                onClick={() => signIn()}
+              <Link
+                href="/login"
+                className="px-4 py-2 rounded-xl text-sm font-semibold text-slate-700 hover:text-emerald-700 hover:bg-emerald-50 transition-all"
               >
                 Sign In
-              </Button>
-              <Link href="/signup">
-                <Button
-                  size="sm"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-5 shadow-sm shadow-emerald-200 font-semibold"
-                >
-                  Sign Up Free
-                </Button>
+              </Link>
+              <Link
+                href="/signup"
+                className="px-5 py-2 rounded-xl text-sm font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm shadow-emerald-200 transition-all"
+              >
+                Sign Up Free
               </Link>
             </>
           ) : (
@@ -201,6 +206,16 @@ export const Navbar = () => {
                       >
                         <Stethoscope className="h-4 w-4 text-emerald-500" />
                         Doctor Workspace
+                      </Link>
+                    )}
+                    {userRole === "AGENT" && (
+                      <Link
+                        href="/ambulances"
+                        onClick={() => setProfileOpen(false)}
+                        className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                      >
+                        <Shield className="h-4 w-4 text-blue-500" />
+                        Agent & Emergency Portal
                       </Link>
                     )}
                     <Link
@@ -265,27 +280,40 @@ export const Navbar = () => {
                 <MapPin className="h-4 w-4" /> Hospitals Near Me
               </Link>
 
-              <ProtectedLink
-                href="/appointments/hospitals"
-                requiredRoles={["PATIENT", "DOCTOR", "HOSPITAL_STAFF", "HOSPITAL_ADMIN", "SUPER_ADMIN"]}
-                className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
-                onClick={() => setMobileOpen(false)}
-              >
-                <Calendar className="h-4 w-4" /> Book Appointment
-              </ProtectedLink>
+              {session ? (
+                <Link
+                  href="/dashboard"
+                  className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition-colors"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Building2 className="h-4 w-4 text-emerald-700" /> My Dashboard
+                </Link>
+              ) : (
+                <Link
+                  href="/login"
+                  className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
+                  onClick={() => setMobileOpen(false)}
+                >
+                  <Calendar className="h-4 w-4" /> Book Appointment
+                </Link>
+              )}
 
               <div className="border-t border-slate-100 pt-3 mt-3">
                 {!session ? (
                   <div className="flex gap-3">
-                    <Button
-                      variant="outline"
-                      className="flex-1 rounded-xl"
-                      onClick={() => { signIn(); setMobileOpen(false); }}
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 text-center py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                     >
                       Sign In
-                    </Button>
-                    <Link href="/signup" className="flex-1" onClick={() => setMobileOpen(false)}>
-                      <Button className="w-full rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white">Sign Up</Button>
+                    </Link>
+                    <Link
+                      href="/signup"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 text-center py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold shadow-sm transition-colors"
+                    >
+                      Sign Up
                     </Link>
                   </div>
                 ) : (

@@ -112,16 +112,13 @@ export default function HeroSection() {
 
             {/* CTA Buttons */}
             <div className="flex flex-wrap gap-4 mb-12">
-              <ProtectedLink
-                href="/appointments/hospitals"
-                requiredRoles={["PATIENT", "DOCTOR", "HOSPITAL_STAFF", "HOSPITAL_ADMIN", "SUPER_ADMIN"]}
-              >
+              <Link href={session ? "/dashboard" : "/login"}>
                 <Button className="h-14 px-8 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold shadow-lg shadow-emerald-200 hover:shadow-xl hover:shadow-emerald-200 transition-all group">
                   <Calendar className="h-5 w-5 mr-2" />
-                  Book Appointment
+                  {session ? "Open Citizen Dashboard" : "Choose Facility & Book"}
                   <ArrowRight className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" />
                 </Button>
-              </ProtectedLink>
+              </Link>
               <Link href="/hospital-register">
                 <Button
                   variant="outline"
