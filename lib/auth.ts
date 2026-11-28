@@ -6,14 +6,22 @@ import bcrypt from "bcrypt";
 
 export const authOptions = {
   providers: [
-    GoogleProvider({
-      clientId: process.env.GOOGLE_CLIENT_ID!,
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET!
-    }),
-    GithubProvider({
-      clientId: process.env.GITHUB_ID!,
-      clientSecret: process.env.GITHUB_SECRET!,
-    }),
+    ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      ? [
+          GoogleProvider({
+            clientId: process.env.GOOGLE_CLIENT_ID,
+            clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+          }),
+        ]
+      : []),
+    ...(process.env.GITHUB_ID && process.env.GITHUB_SECRET
+      ? [
+          GithubProvider({
+            clientId: process.env.GITHUB_ID,
+            clientSecret: process.env.GITHUB_SECRET,
+          }),
+        ]
+      : []),
     CredentialsProvider({
       name: "Credentials",
       credentials: {
@@ -22,26 +30,35 @@ export const authOptions = {
       },
       async authorize(credentials) {
         if (!credentials?.email || !credentials.password) {
-          throw new Error("Username and password required");
+          throw new Error("Email and password are required.");
         }
 
         const user = await prisma.user.findUnique({
-          where: { email: credentials.email },
+          where: { email: credentials.email.trim().toLowerCase() },
         });
 
-        if (!user) throw new Error("User not found");
+        if (!user || !user.password) {
+          throw new Error("No account found with this email address.");
+        }
 
         const isValid = await bcrypt.compare(credentials.password, user.password);
-        if (!isValid) throw new Error("Invalid password");
+        if (!isValid) {
+          throw new Error("Incorrect password. Please try again.");
+        }
 
         if (!user.isEmailVerified) {
-          await fetch(`${process.env.BASEURL}/api/otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ email: user.email }),
-          });
-
-          throw new Error("OTP sent to your email. Please verify before logging in.");
+          if (process.env.BASEURL) {
+            try {
+              await fetch(`${process.env.BASEURL}/api/otp`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ email: user.email }),
+              });
+            } catch (otpErr) {
+              console.warn("OTP dispatch warning:", otpErr);
+            }
+          }
+          throw new Error("Please verify your email/OTP before logging in.");
         }
 
         return {
@@ -49,7 +66,7 @@ export const authOptions = {
           username: user.email,
           email: user.email,
           role: user.role,
-          hospitalId: user.hospitalId
+          hospitalId: user.hospitalId,
         };
       },
     }),
@@ -63,7 +80,8 @@ export const authOptions = {
   },
 
   pages: {
-    signIn: "/login", // optional
+    signIn: "/login",
+    error: "/login",
   },
   callbacks: {
     async signIn({ user, account, profile }: any) {
@@ -111,11 +129,23 @@ export const authOptions = {
       return token;
     },
 
+    async redirect({ url, baseUrl }: { url: string; baseUrl: string }) {
+      if (url.includes("/appointments/hospitals") || url === baseUrl || url === `${baseUrl}/`) {
+        return `${baseUrl}/dashboard`;
+      }
+      if (url.startsWith("/")) {
+        return `${baseUrl}${url}`;
+      } else if (new URL(url).origin === baseUrl) {
+        return url;
+      }
+      return `${baseUrl}/dashboard`;
+    },
+
     async session({ session, token }: any) {
       if (token && session.user) {
         session.user.id = token.id as string;
         session.user.email = token.email as string;
-        session.user.role = token.role as 'PATIENT' | 'HOSPITAL_ADMIN' | 'HOSPITAL_STAFF' | 'DOCTOR' | 'SUPER_ADMIN';
+        session.user.role = token.role as 'PATIENT' | 'AGENT' | 'HOSPITAL_ADMIN' | 'HOSPITAL_STAFF' | 'DOCTOR' | 'SUPER_ADMIN';
         session.user.hospitalId = token.hospitalId as string | null;
       }
       return session;

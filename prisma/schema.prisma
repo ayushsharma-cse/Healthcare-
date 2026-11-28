@@ -9,6 +9,7 @@ datasource db {
 
 enum Role {
   PATIENT
+  AGENT
   HOSPITAL_ADMIN
   HOSPITAL_STAFF
   DOCTOR
@@ -47,6 +48,13 @@ model User {
   phone             String?
   role              Role           @default(PATIENT)
   isEmailVerified   Boolean        @default(false)
+
+  // Role-specific fields
+  organization      String?        // e.g. ASHA, 108 Emergency Wing
+  badgeNumber       String?        // e.g. Agent or Volunteer ID
+  medicalCouncilNumber String?     // e.g. State Medical Council Registration No.
+  department        String?        // e.g. General Medicine, Pediatrics
+
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 

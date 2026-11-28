@@ -85,3 +85,68 @@ export async function POST(request: Request) {
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
   }
 }
+
+export async function GET(request: Request) {
+  const session = (await getServerSession(authOptions as any)) as any;
+
+  if (!session || !session.user || !session.user.id) {
+    return NextResponse.json({ message: 'Unauthorized: You must be logged in.' }, { status: 401 });
+  }
+
+  const role = session.user.role;
+  const userId = session.user.id;
+
+  try {
+    let whereClause: Prisma.AppointmentWhereInput = {};
+
+    if (role === 'PATIENT' || !role) {
+      whereClause = { patientId: userId };
+    } else if (role === 'DOCTOR') {
+      whereClause = {
+        OR: [
+          { doctor: { userId: userId } },
+          { patientId: userId }
+        ]
+      };
+    } else if (role === 'HOSPITAL_ADMIN' && session.user.hospitalId) {
+      whereClause = { hospitalId: session.user.hospitalId };
+    }
+
+    const appointments = await prisma.appointment.findMany({
+      where: whereClause,
+      include: {
+        hospital: {
+          select: {
+            id: true,
+            name: true,
+            city: true,
+            phone: true,
+            address: true,
+          }
+        },
+        doctor: {
+          select: {
+            id: true,
+            name: true,
+            specialty: true,
+          }
+        },
+        service: {
+          select: {
+            id: true,
+            name: true,
+            price: true,
+          }
+        },
+        prescription: true,
+      },
+      orderBy: { startTime: 'desc' },
+      take: 20,
+    });
+
+    return NextResponse.json(appointments);
+  } catch (error) {
+    console.error("Error fetching appointments:", error);
+    return NextResponse.json({ message: 'Failed to fetch appointments' }, { status: 500 });
+  }
+}
