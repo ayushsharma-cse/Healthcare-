@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getSlotsByServiceAndDate } from '@/backend/services/slot.service';
 
 export const dynamic = 'force-dynamic';
-
 
 export async function GET(
   request: Request,
@@ -17,47 +16,13 @@ export async function GET(
   }
 
   try {
-    const service = await prisma.service.findUnique({
-      where: { id: serviceId },
-      select: { hospitalId: true }
-    });
+    const result = await getSlotsByServiceAndDate(serviceId, dateStr);
 
-    if (!service) {
+    if (!result) {
       return NextResponse.json({ message: 'Service not found.' }, { status: 404 });
     }
 
-    const startDate = new Date(dateStr);
-    startDate.setUTCHours(0, 0, 0, 0);
-
-    const endDate = new Date(dateStr);
-    endDate.setUTCHours(23, 59, 59, 999);
-
-    // Fetch doctors for this hospital
-    const doctors = await prisma.doctor.findMany({
-      where: { hospitalId: service.hospitalId },
-      select: { id: true, name: true, specialty: true }
-    });
-
-    // Fetch slots for this hospital on the given date
-    const slots = await prisma.timeSlot.findMany({
-      where: {
-        hospitalId: service.hospitalId,
-        startTime: {
-          gte: startDate,
-          lt: endDate,
-        }
-      },
-      select: {
-        id: true,
-        startTime: true,
-        endTime: true,
-        isBooked: true,
-        doctorId: true
-      },
-      orderBy: { startTime: 'asc' }
-    });
-
-    return NextResponse.json({ doctors, slots });
+    return NextResponse.json(result);
   } catch (error) {
     console.error(`Error fetching slots for service ${serviceId}:`, error);
     return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });
