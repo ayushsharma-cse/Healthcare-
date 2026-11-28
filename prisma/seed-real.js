@@ -373,14 +373,11 @@ const hospitalsData = [
 
 async function main() {
   console.log("Cleaning up existing data...");
-  // Use a transaction to clear everything
-  await prisma.$transaction([
-    prisma.appointment.deleteMany(),
-    prisma.timeSlot.deleteMany(),
-    prisma.doctor.deleteMany(),
-    prisma.service.deleteMany(),
-    prisma.hospital.deleteMany(),
-  ]);
+  await prisma.appointment.deleteMany();
+  await prisma.timeSlot.deleteMany();
+  await prisma.doctor.deleteMany();
+  await prisma.service.deleteMany();
+  await prisma.hospital.deleteMany();
   console.log("Cleanup complete.");
 
   const today = new Date();

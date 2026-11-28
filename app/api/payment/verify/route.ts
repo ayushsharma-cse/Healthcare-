@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import crypto from "crypto";
 import prisma from "@/lib/prisma";
 import { sendBookingConfirmation } from "@/lib/mail";
+import { verifyRazorpaySignature } from "@/backend/services/payment.service";
 
 export async function POST(request: Request) {
   const body = await request.json();
@@ -14,13 +14,11 @@ export async function POST(request: Request) {
   } = body;
 
   // 1. Verify the signature
-  const bodyString = `${razorpay_order_id}|${razorpay_payment_id}`;
-  const expectedSignature = crypto
-    .createHmac("sha256", process.env.RAZORPAY_KEY_SECRET!)
-    .update(bodyString)
-    .digest("hex");
-
-  const isSignatureValid = expectedSignature === razorpay_signature;
+  const isSignatureValid = verifyRazorpaySignature(
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature
+  );
 
   if (!isSignatureValid) {
     try {

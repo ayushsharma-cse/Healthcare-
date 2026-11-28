@@ -22,18 +22,9 @@
 
 import { NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth"; // Adjust this path
-import prisma from "@/lib/prisma"; // Adjust this path
-import Razorpay from "razorpay";
-
-function getRazorpayClient() {
-  const key_id = process.env.RAZORPAY_KEY_ID;
-  const key_secret = process.env.RAZORPAY_KEY_SECRET;
-  if (!key_id || !key_secret) {
-    throw new Error("Razorpay credentials are not configured in environment variables (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)");
-  }
-  return new Razorpay({ key_id, key_secret });
-}
+import { authOptions } from "@/lib/auth";
+import prisma from "@/lib/prisma";
+import { getRazorpayClient } from "@/backend/services/payment.service";
 
 export async function POST(request: Request) {
 

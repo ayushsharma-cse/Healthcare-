@@ -1,8 +1,7 @@
 import { NextResponse } from "next/server";
-import prisma from "@/lib/prisma";
+import { getAmbulances, createAmbulance } from "@/backend/services/ambulance.service";
 
 export const dynamic = "force-dynamic";
-
 
 export async function GET(req: Request) {
   try {
@@ -20,17 +19,10 @@ export async function GET(req: Request) {
         ? false
         : undefined;
 
-    const ambulances = await prisma.ambulance.findMany({
-      where: {
-        status: "APPROVED", 
-        region: region ? { contains: region, mode: "insensitive" } : undefined,
-        isAvailable: isAvailable,
-        hospitalId: hospitalId,
-      },
-      include: {
-        hospital: { select: { id: true, name: true, city: true, phone: true } },
-      },
-      orderBy: [{ isAvailable: "desc" }, { updatedAt: "desc" }],
+    const ambulances = await getAmbulances({
+      region,
+      isAvailable,
+      hospitalId,
     });
 
     return NextResponse.json(ambulances, { status: 200 });
@@ -43,13 +35,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const {
-      driverName,
-      licensePlate,
-      contactNumber,
-      region,
-      hospitalId, 
-    } = body || {};
+    const { driverName, licensePlate, contactNumber, region, hospitalId } = body || {};
 
     if (!driverName || !licensePlate || !contactNumber || !region) {
       return NextResponse.json(
@@ -58,17 +44,12 @@ export async function POST(req: Request) {
       );
     }
 
-    const plate = String(licensePlate).trim().toUpperCase();
-
-    const newAmbulance = await prisma.ambulance.create({
-      data: {
-        driverName: String(driverName).trim(),
-        licensePlate: plate,
-        contactNumber: String(contactNumber).trim(),
-        region: String(region).trim(),
-        hospitalId: hospitalId || null,
-        isAvailable: true, 
-      },
+    const newAmbulance = await createAmbulance({
+      driverName,
+      licensePlate,
+      contactNumber,
+      region,
+      hospitalId,
     });
 
     return NextResponse.json(newAmbulance, { status: 201 });

@@ -1,8 +1,7 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { getHospitalDepartments } from '@/backend/services/hospital.service';
 
 export const dynamic = 'force-dynamic';
-
 
 export async function GET(
   request: Request,
@@ -11,15 +10,7 @@ export async function GET(
   const hospitalId = params.id;
 
   try {
-    const services = await prisma.service.findMany({
-      where: { hospitalId },
-      select: {
-        id: true,
-        name: true,
-        price: true
-      }
-    });
-
+    const services = await getHospitalDepartments(hospitalId);
     return NextResponse.json(services);
   } catch (error) {
     console.error(`Error fetching services for hospital ${hospitalId}:`, error);
