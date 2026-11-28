@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { HospitalStatus } from "@prisma/client";
 
+export const dynamic = "force-dynamic";
+
+
 // Haversine formula to calculate great-circle distance between two points in km
 function calculateDistanceKm(
   lat1: number,

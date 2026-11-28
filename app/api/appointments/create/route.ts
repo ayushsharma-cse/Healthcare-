@@ -4,10 +4,14 @@ import { authOptions } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import Razorpay from "razorpay";
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID!,
-  key_secret: process.env.RAZORPAY_KEY_SECRET!,
-});
+function getRazorpayClient() {
+  const key_id = process.env.RAZORPAY_KEY_ID;
+  const key_secret = process.env.RAZORPAY_KEY_SECRET;
+  if (!key_id || !key_secret) {
+    throw new Error("Razorpay credentials are not configured in environment variables (RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET)");
+  }
+  return new Razorpay({ key_id, key_secret });
+}
 
 export async function POST(request: Request) {
   const session = (await getServerSession(authOptions as any)) as any;
@@ -41,6 +45,7 @@ export async function POST(request: Request) {
       receipt: `receipt_apt_${Date.now()}`,
     };
 
+    const razorpay = getRazorpayClient();
     const razorpayOrder = await razorpay.orders.create(options);
 
     // Sanitize doctorId (handle special cases like 'general')
