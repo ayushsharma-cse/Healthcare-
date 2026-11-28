@@ -29,6 +29,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: "Service not found" }, { status: 404 });
     }
 
+    // Video consultations must use a slot that belongs to a specific doctor,
+    // so the call always has a doctor who can join it. The doctor and times
+    // are taken from the slot itself, not from the request body.
+    let videoSlot: { doctorId: string; startTime: Date; endTime: Date } | null = null;
+    if (type === "VIDEO_CALL") {
+      if (!timeSlotId) {
+        return NextResponse.json({ message: "A time slot is required for video consultations." }, { status: 400 });
+      }
+      const slot = await prisma.timeSlot.findUnique({ where: { id: timeSlotId } });
+      if (!slot || slot.hospitalId !== hospitalId) {
+        return NextResponse.json({ message: "Time slot not found." }, { status: 404 });
+      }
+      if (!slot.doctorId) {
+        return NextResponse.json(
+          { message: "Video consultations need a slot assigned to a doctor. Please pick a doctor's slot." },
+          { status: 400 }
+        );
+      }
+      videoSlot = { doctorId: slot.doctorId, startTime: slot.startTime, endTime: slot.endTime };
+    }
+
     // Razorpay Order Creation
     const options = {
       amount: service.price, // Assuming price is in paise (INR * 100)
@@ -40,7 +61,9 @@ export async function POST(request: Request) {
     const razorpayOrder = await razorpay.orders.create(options);
 
     // Sanitize doctorId (handle special cases like 'general')
-    const finalDoctorId = (doctorId === 'video-doc' || doctorId === 'general' || !doctorId) ? null : doctorId;
+    const finalDoctorId = videoSlot
+      ? videoSlot.doctorId
+      : (doctorId === 'video-doc' || doctorId === 'general' || !doctorId) ? null : doctorId;
 
     // Use transaction to create appointment and lock slot if necessary
     const newAppointment = await prisma.$transaction(async (tx) => {
@@ -62,8 +85,8 @@ export async function POST(request: Request) {
           hospitalId,
           doctorId: finalDoctorId,
           serviceId,
-          startTime: new Date(startTime),
-          endTime: new Date(endTime),
+          startTime: videoSlot ? videoSlot.startTime : new Date(startTime),
+          endTime: videoSlot ? videoSlot.endTime : new Date(endTime),
           type,
           notes: notes || "",
           paymentStatus: "PENDING",

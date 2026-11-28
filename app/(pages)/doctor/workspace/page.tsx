@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Clock, Play, Square, FileText, Send, Calendar as CalendarIcon, Loader2, Brain, X } from 'lucide-react';
+import { Clock, Play, Square, FileText, Send, Calendar as CalendarIcon, Loader2, Brain, X, Video } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BrainTumorPrediction from '@/components/BrainTumorPrediction';
 
@@ -33,7 +33,7 @@ export default function DoctorWorkspace() {
 
     // Handle active appointment timer
     useEffect(() => {
-        const active = appointments.find(a => a.status === 'PENDING' && a.actualStartTime);
+        const active = appointments.find(a => a.actualStartTime && !a.actualEndTime && a.status !== 'COMPLETED' && a.status !== 'CANCELED');
         if (active && !activeAppointmentId) {
             setActiveAppointmentId(active.id);
             const diffInSeconds = Math.floor((new Date().getTime() - new Date(active.actualStartTime).getTime()) / 1000);
@@ -67,7 +67,14 @@ export default function DoctorWorkspace() {
         }
     };
 
+    const openVideoCall = (id: string) => {
+        window.open(`/consultation/${id}`, '_blank', 'noopener');
+    };
+
     const startConsultation = async (id: string) => {
+        // Open the call window synchronously (inside the click) so popup blockers allow it.
+        const apt = appointments.find(a => a.id === id);
+        if (apt?.type === 'VIDEO_CALL') openVideoCall(id);
         try {
             const res = await fetch(`/api/doctor/workspace/${id}/timer`, {
                 method: 'POST',
@@ -152,7 +159,7 @@ export default function DoctorWorkspace() {
         );
     }
 
-    const pendingAppointments = appointments.filter(a => a.status === 'PENDING' && a.id !== activeAppointmentId);
+    const pendingAppointments = appointments.filter(a => (a.status === 'PENDING' || a.status === 'CONFIRMED') && a.id !== activeAppointmentId);
     const activeAppointment = appointments.find(a => a.id === activeAppointmentId);
     const completedAppointments = appointments.filter(a => a.status === 'COMPLETED');
 
@@ -220,12 +227,22 @@ export default function DoctorWorkspace() {
                                                 </div>
                                             </div>
 
-                                            <Button
-                                                onClick={endConsultation}
-                                                className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 h-16 px-8 rounded-xl font-bold text-lg"
-                                            >
-                                                <Square className="w-5 h-5 mr-no-2 fill-current" /> Finish & Write E-Rx
-                                            </Button>
+                                            <div className="flex flex-col gap-3">
+                                                {activeAppointment.type === 'VIDEO_CALL' && (
+                                                    <Button
+                                                        onClick={() => openVideoCall(activeAppointment.id)}
+                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white h-12 px-8 rounded-xl font-bold"
+                                                    >
+                                                        <Video className="w-5 h-5 mr-2" /> Open Video Call
+                                                    </Button>
+                                                )}
+                                                <Button
+                                                    onClick={endConsultation}
+                                                    className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 h-16 px-8 rounded-xl font-bold text-lg"
+                                                >
+                                                    <Square className="w-5 h-5 mr-no-2 fill-current" /> Finish & Write E-Rx
+                                                </Button>
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="text-center py-8 text-gray-500">
@@ -259,7 +276,14 @@ export default function DoctorWorkspace() {
                                                         </div>
                                                         <div>
                                                             <h4 className="font-bold text-gray-900 leading-tight">{apt.patient.name}</h4>
-                                                            <p className="text-sm text-gray-500">{apt.service.name}</p>
+                                                            <p className="text-sm text-gray-500 flex items-center gap-2">
+                                                                {apt.service.name}
+                                                                {apt.type === 'VIDEO_CALL' && (
+                                                                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-full">
+                                                                        <Video className="w-3 h-3" /> Video
+                                                                    </span>
+                                                                )}
+                                                            </p>
                                                         </div>
                                                     </div>
 
@@ -276,7 +300,7 @@ export default function DoctorWorkspace() {
 
                                                     {!activeAppointment && isNextInLine && (
                                                         <Button onClick={() => startConsultation(apt.id)} className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6">
-                                                            Begin
+                                                            {apt.type === 'VIDEO_CALL' ? 'Begin Video Call' : 'Begin'}
                                                         </Button>
                                                     )}
                                                 </div>

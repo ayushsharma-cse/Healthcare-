@@ -216,12 +216,18 @@ export default function CheckoutPage() {
               Appointment Type
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {(["IN_PERSON", "VIDEO_CALL"] as const).map((type) => (
+              {(["IN_PERSON", "VIDEO_CALL"] as const).map((type) => {
+                // Video calls need a doctor-assigned slot so someone can join the call.
+                const disabled = type === "VIDEO_CALL" && !bookingData.doctorId;
+                return (
                 <button
                   key={type}
+                  disabled={disabled}
                   onClick={() => setAppointmentType(type)}
                   className={`p-6 rounded-3xl border-2 transition-all text-left flex items-start gap-4 ${
-                    appointmentType === type
+                    disabled
+                      ? "bg-muted/40 border-muted opacity-60 cursor-not-allowed"
+                      : appointmentType === type
                       ? "bg-primary/5 border-primary shadow-lg ring-4 ring-primary/5"
                       : "bg-card border-muted hover:border-primary/30"
                   }`}
@@ -240,11 +246,14 @@ export default function CheckoutPage() {
                     <p className="text-sm text-muted-foreground mt-1">
                       {type === "IN_PERSON"
                         ? "Visit the hospital for a physical consultation."
+                        : disabled
+                        ? "Not available for this slot. Go back and pick a slot with a named doctor."
                         : "Consult online via video call from home."}
                     </p>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </section>
 

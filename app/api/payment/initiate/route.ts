@@ -55,6 +55,7 @@ export async function POST(request: Request) {
     }
 
     // 4. Handle Slot / Time logic
+    let videoSlot: { doctorId: string; startTime: Date; endTime: Date } | null = null;
     if (type === "VIDEO_CALL") {
       if (!timeSlotId) {
         return NextResponse.json({ message: "Time slot is required for video calls" }, { status: 400 });
@@ -66,6 +67,17 @@ export async function POST(request: Request) {
       if (timeSlot.isBooked) {
         return NextResponse.json({ message: "This time slot is already booked" }, { status: 409 });
       }
+      if (timeSlot.hospitalId !== hospitalId) {
+        return NextResponse.json({ message: "Time slot not found" }, { status: 404 });
+      }
+      // Video consultations need a doctor who will join the call.
+      if (!timeSlot.doctorId) {
+        return NextResponse.json(
+          { message: "Video consultations need a slot assigned to a doctor. Please pick a doctor's slot." },
+          { status: 400 }
+        );
+      }
+      videoSlot = { doctorId: timeSlot.doctorId, startTime: timeSlot.startTime, endTime: timeSlot.endTime };
     }
 
     const options = {
@@ -82,7 +94,9 @@ export async function POST(request: Request) {
     }
 
     // Sanitize doctorId
-    const finalDoctorId = (doctorId === 'video-doc' || doctorId === 'general' || !doctorId) ? null : doctorId;
+    const finalDoctorId = videoSlot
+      ? videoSlot.doctorId
+      : (doctorId === 'video-doc' || doctorId === 'general' || !doctorId) ? null : doctorId;
 
     const [newAppointment] = await prisma.$transaction([
       prisma.appointment.create({
@@ -91,8 +105,8 @@ export async function POST(request: Request) {
           hospitalId,
           doctorId: finalDoctorId,
           serviceId,
-          startTime: new Date(startTime),
-          endTime: new Date(endTime),
+          startTime: videoSlot ? videoSlot.startTime : new Date(startTime),
+          endTime: videoSlot ? videoSlot.endTime : new Date(endTime),
           type,
           notes,
           paymentStatus: "PENDING",

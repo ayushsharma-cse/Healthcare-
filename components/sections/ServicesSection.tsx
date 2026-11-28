@@ -21,7 +21,7 @@ const services = [
   {
     icon: Video,
     title: "Video Consultation",
-    description: "Consult certified doctors via high-quality video calls from home. Powered by ZegoCloud for secure, private sessions.",
+    description: "Consult certified doctors via high-quality video calls from home. Private, secure sessions that only you and your doctor can join.",
     href: "/consultation",
     color: "from-blue-500 to-indigo-500",
     badge: "Available 24/7",
