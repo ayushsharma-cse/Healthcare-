@@ -27,12 +27,13 @@ export default function ProtectedLink({ href, children, requireAuth = false, req
             return;
         }
 
-        if (requireAuth && !session) {
-            toast.error("Please sign in to access.");
+        if ((requireAuth || (requiredRoles && requiredRoles.length > 0)) && !session) {
+            toast.info("Please sign in to continue.");
+            router.push(`/login?callbackUrl=${encodeURIComponent(href)}`);
             return;
         }
 
-        if (requiredRoles && requiredRoles.length > 0) {
+        if (requiredRoles && requiredRoles.length > 0 && session) {
             const userRole = session?.user?.role;
             if (!userRole || !requiredRoles.includes(userRole)) {
                 toast.error("Unauthorized: You do not have permission to access this area.");

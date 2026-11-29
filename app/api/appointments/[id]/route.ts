@@ -27,8 +27,13 @@ export async function GET(
       return NextResponse.json({ message: 'Appointment not found' }, { status: 404 });
     }
 
-    // Only allow the patient themselves to view
-    if (appointment.patientId !== session.user.id) {
+    // Allow the patient, assigned doctor, hospital admin/staff, or super admin to view
+    const isPatient = appointment.patientId === session.user.id;
+    const isDoctor = session.user.role === 'DOCTOR';
+    const isHospitalStaff = (session.user.role === 'HOSPITAL_ADMIN' || session.user.role === 'HOSPITAL_STAFF') && session.user.hospitalId === appointment.hospitalId;
+    const isSuperAdmin = session.user.role === 'SUPER_ADMIN';
+
+    if (!isPatient && !isDoctor && !isHospitalStaff && !isSuperAdmin) {
       return NextResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 

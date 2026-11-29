@@ -114,12 +114,15 @@ export default function DepartmentsPage({ params }: { params: { hospitalId: stri
 
   useEffect(() => {
     fetch(`/api/hospitals/${params.hospitalId}/departments`)
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : []))
       .then((data) => {
-        setDepartments(data);
+        setDepartments(Array.isArray(data) ? data : []);
         setLoading(false);
       })
-      .catch(() => setLoading(false));
+      .catch(() => {
+        setDepartments([]);
+        setLoading(false);
+      });
   }, [params.hospitalId]);
 
   // Group by specialty base name for display

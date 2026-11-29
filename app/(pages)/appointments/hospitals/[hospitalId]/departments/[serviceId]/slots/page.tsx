@@ -181,11 +181,32 @@ export default function SlotsPage({ params }: { params: { hospitalId: string; se
                   ))}
                 </div>
               ) : (
-                <SlotGrid
-                  slots={filteredSlots}
-                  selectedSlotId={selectedSlot?.id || null}
-                  onSelectSlot={setSelectedSlot}
-                />
+                <>
+                  {!filteredSlots.some((s) => !s.isBooked && new Date(s.startTime) > new Date()) && (
+                    <div className="mb-8 p-4 bg-amber-50 border border-amber-200 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-3 text-amber-900 text-sm">
+                      <div className="flex items-center gap-2">
+                        <Info className="h-5 w-5 text-amber-600 shrink-0" />
+                        <span>All OPD slots for this date have passed or are booked. Switch to tomorrow to view open slots.</span>
+                      </div>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const d = new Date();
+                          d.setDate(d.getDate() + 1);
+                          setSelectedDate(d.toISOString().split("T")[0]);
+                        }}
+                        className="bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold whitespace-nowrap"
+                      >
+                        Switch to Tomorrow
+                      </Button>
+                    </div>
+                  )}
+                  <SlotGrid
+                    slots={filteredSlots}
+                    selectedSlotId={selectedSlot?.id || null}
+                    onSelectSlot={setSelectedSlot}
+                  />
+                </>
               )}
             </CardContent>
           </Card>

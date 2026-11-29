@@ -66,7 +66,7 @@ export async function POST(request: Request) {
 
     let videoLink = appointment.videoLink;
     if (appointment.type === "VIDEO_CALL" && !videoLink) {
-      videoLink = `${process.env.NEXT_PUBLIC_BASE_URL}/consultation/${appointment.id}`;
+      videoLink = `/consultation?roomID=${appointment.id}`;
     }
 
     const updatedAppointment = await prisma.appointment.update({

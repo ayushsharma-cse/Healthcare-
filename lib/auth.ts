@@ -129,14 +129,21 @@ export const authOptions = {
       return token;
     },
 
-    async redirect({ url, baseUrl }: { url: string; baseUrl: string }) {
-      if (url.includes("/appointments/hospitals") || url === baseUrl || url === `${baseUrl}/`) {
+    async redirect({ url, baseUrl }: { url?: string; baseUrl: string }) {
+      if (!url) return `${baseUrl}/dashboard`;
+      try {
+        if (url.includes("/appointments/hospitals") || url === baseUrl || url === `${baseUrl}/`) {
+          return `${baseUrl}/dashboard`;
+        }
+        if (url.startsWith("/")) {
+          return `${baseUrl}${url}`;
+        }
+        const parsedUrl = new URL(url);
+        if (parsedUrl.origin === baseUrl) {
+          return url;
+        }
+      } catch {
         return `${baseUrl}/dashboard`;
-      }
-      if (url.startsWith("/")) {
-        return `${baseUrl}${url}`;
-      } else if (new URL(url).origin === baseUrl) {
-        return url;
       }
       return `${baseUrl}/dashboard`;
     },

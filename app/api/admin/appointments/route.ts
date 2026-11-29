@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const appointments = await prisma.appointment.findMany({
       where: {
         hospitalId: admin.hospitalId,
-        paymentStatus: 'PAID'
+        paymentStatus: { in: ['PAID', 'PAY_AT_COUNTER', 'FREE_GOVT_OPD', 'PENDING'] },
       },
       include: {
         patient: {
