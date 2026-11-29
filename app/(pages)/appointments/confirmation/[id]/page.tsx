@@ -208,7 +208,7 @@ export default function ConfirmationPage({ params }: { params: { id: string } })
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   Join the video call 5 minutes before your appointment. The link is unique to your booking.
                 </p>
-                <Link href={appointment.videoLink || `/consultation/${appointment.id}`} className="block w-full">
+                <Link href={appointment.videoLink || `/consultation?roomID=${appointment.id}`} className="block w-full">
                   <Button className="w-full h-16 rounded-2xl text-xl font-black shadow-xl shadow-primary/20 group">
                     Join Video Call
                     <ArrowRight className="h-6 w-6 ml-2 group-hover:translate-x-1 transition-transform" />
@@ -228,16 +228,21 @@ export default function ConfirmationPage({ params }: { params: { id: string } })
             )}
           </div>
 
-          <div className="flex gap-4">
+          <div className="flex flex-wrap gap-4">
             <Button
               variant="outline"
-              className="flex-1 h-14 rounded-2xl border-2 hover:bg-muted font-bold text-base"
+              className="flex-1 min-w-[120px] h-14 rounded-2xl border-2 hover:bg-muted font-bold text-base"
               onClick={() => window.print()}
             >
               <Download className="h-5 w-5 mr-2" />
-              Print
+              Print Slip
             </Button>
-            <Link href="/" className="flex-1">
+            <Link href="/dashboard" className="flex-1 min-w-[140px]">
+              <Button variant="secondary" className="w-full h-14 rounded-2xl font-bold text-base">
+                My Dashboard
+              </Button>
+            </Link>
+            <Link href="/" className="flex-1 min-w-[120px]">
               <Button className="w-full h-14 rounded-2xl font-bold text-base">
                 Back Home
               </Button>

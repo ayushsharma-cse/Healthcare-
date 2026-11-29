@@ -69,7 +69,7 @@ export function HealthcareChatbot({ onClose }: HealthcareChatbotProps) {
       if (lowerMessage.includes("hello") || lowerMessage.includes("hi")) {
         return "Hello! I'm here to help with your healthcare needs. You can ask me about appointments, symptoms, or switch to Kumaoni language."
       } else if (lowerMessage.includes("appointment")) {
-        return "I can help you book an appointment. Please provide your preferred date and time, and I'll check availability with our doctors."
+        return "You can book an OPD or video appointment directly with verified doctors across Uttarakhand hospitals. Visit our booking portal at: /appointments/hospitals"
       } else if (lowerMessage.includes("symptoms") || lowerMessage.includes("pain") || lowerMessage.includes("fever")) {
         return "I understand you're experiencing symptoms. While I can provide general guidance, please consult with our doctors for proper diagnosis. Would you like to book an appointment?"
       } else if (lowerMessage.includes("emergency")) {

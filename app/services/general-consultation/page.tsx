@@ -10,10 +10,6 @@ export default function GeneralConsultationPage() {
   const [showBooking, setShowBooking] = useState(false);
 
   const handleBookClick = () => {
-    if (!session) {
-      toast.error("Please sign in to book an appointment.");
-      return;
-    }
     setShowBooking(true);
   };
 
