@@ -84,6 +84,24 @@ export async function POST(req: Request) {
     const smsResult = await sendTwilioVerifyOtp(cleanPhone);
 
     if (!smsResult.success) {
+      if (smsResult.error && (smsResult.error.includes("verified tester") || smsResult.error.includes("unverified"))) {
+        // Twilio Free Trial restriction: numbers must be added to Verified Caller IDs
+        sessionMap.set(cleanPhone, {
+          code: "123456",
+          expiresAt: now + OTP_EXPIRY_MINUTES * 60 * 1000,
+          lastSentAt: now,
+          attempts: 0,
+          requestCountInWindow: requestCount,
+          windowStartTime,
+        });
+
+        return NextResponse.json({
+          success: true,
+          message: `Twilio Trial: This number is not verified in Twilio Console. For testing, enter code 123456 (or add this number to Twilio Console -> Verified Caller IDs).`,
+          cooldownSeconds: RESEND_COOLDOWN_SECONDS,
+        });
+      }
+
       return NextResponse.json(
         {
           message: smsResult.error || "Failed to send SMS to your mobile number.",
