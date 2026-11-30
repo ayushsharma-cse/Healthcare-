@@ -40,6 +40,30 @@ enum AmbulanceStatus {
   REJECTED
 }
 
+enum AmbulanceType {
+  BASIC_LIFE_SUPPORT
+  ADVANCED_LIFE_SUPPORT
+  PATIENT_TRANSPORT
+  NEONATAL
+}
+
+enum AmbulanceBookingStatus {
+  REQUESTED
+  ASSIGNED
+  EN_ROUTE_PICKUP
+  ARRIVED_PICKUP
+  TRANSPORTING
+  COMPLETED
+  CANCELLED
+}
+
+enum EmergencySeverity {
+  CRITICAL
+  HIGH
+  MODERATE
+  LOW
+}
+
 model User {
   id                String         @id @default(auto()) @map("_id") @db.ObjectId
   email             String         @unique
@@ -66,6 +90,7 @@ model User {
   otp               OTP?
   appointments      Appointment[]  @relation("PatientAppointments")
   prescriptions     Prescription[] @relation("PatientPrescriptions")
+  ambulanceBookings AmbulanceBooking[] @relation("PatientAmbulanceBookings")
 }
 
 model OTP {
@@ -197,18 +222,81 @@ model TimeSlot {
 }
 
 model Ambulance {
-  id            String          @id @default(auto()) @map("_id") @db.ObjectId
-  driverName    String
-  licensePlate  String          @unique
-  region        String
-  isAvailable   Boolean         @default(true)
-  contactNumber String  
-  status        AmbulanceStatus @default(PENDING_REVIEW) 
-  hospitalId    String?         @db.ObjectId
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id                    String          @id @default(auto()) @map("_id") @db.ObjectId
+  driverName            String
+  licensePlate          String          @unique
+  region                String
+  isAvailable           Boolean         @default(true)
+  contactNumber         String  
+  status                AmbulanceStatus @default(PENDING_REVIEW) 
 
-  hospital      Hospital?       @relation(fields: [hospitalId], references: [id])
+  // Vehicle specification & equipment
+  type                  AmbulanceType   @default(BASIC_LIFE_SUPPORT)
+  vehicleModel          String?         // e.g. Force Traveller, Mahindra Bolero, Tata Winger
+  equipment             String[]        @default([]) // e.g. ["Oxygen Cylinder", "Stretcher", "Defibrillator"]
+  
+  // Real-time GPS Telemetry
+  currentLat            Float?
+  currentLng            Float?
+
+  // Verification & Document Uploads
+  drivingLicenseNumber  String?
+  drivingLicenseUrl     String?
+  rcDocumentUrl         String?
+  vehiclePhotoUrl       String?
+  isVerified            Boolean         @default(false)
+  verifiedAt            DateTime?
+  rejectionReason       String?
+
+  hospitalId            String?         @db.ObjectId
+  hospital              Hospital?       @relation(fields: [hospitalId], references: [id])
+  bookings              AmbulanceBooking[] @relation("AmbulanceBookings")
+
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+}
+
+model AmbulanceBooking {
+  id                  String                 @id @default(auto()) @map("_id") @db.ObjectId
+  bookingCode         String                 @unique // e.g., "AMB-2026-9281"
+  
+  // Patient details (guest or registered user)
+  patientId           String?                @db.ObjectId
+  patient             User?                  @relation("PatientAmbulanceBookings", fields: [patientId], references: [id])
+  patientName         String
+  patientPhone        String
+  emergencyContact    String?
+
+  // Pickup location (GPS + human address)
+  pickupAddress       String
+  pickupLat           Float
+  pickupLng           Float
+
+  // Destination (Hospital if selected)
+  destinationHospital String?
+  destinationLat      Float?
+  destinationLng      Float?
+
+  // Medical triage
+  emergencyType       String                 // Cardiac, Trauma / Accident, Respiratory, Maternity, General
+  severity            EmergencySeverity      @default(HIGH)
+  patientNotes        String?
+
+  // Status & Assigned Vehicle
+  status              AmbulanceBookingStatus @default(REQUESTED)
+  ambulanceId         String?                @db.ObjectId
+  ambulance           Ambulance?             @relation("AmbulanceBookings", fields: [ambulanceId], references: [id])
+  
+  // Free 108 Emergency policy (₹0 charges)
+  isFreeService       Boolean                @default(true)
+  fare                Float?                 @default(0.0)
+  paymentStatus       String                 @default("FREE")
+  
+  etaMinutes          Int?                   @default(10)
+  cancellationReason  String?
+
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
 }
 
 model ChatSession {

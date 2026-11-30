@@ -9,6 +9,7 @@ export async function GET(req: Request) {
     const region = searchParams.get("region") || undefined;
     const available = searchParams.get("available");
     const hospitalId = searchParams.get("hospitalId") || undefined;
+    const type = searchParams.get("type") as any || undefined;
 
     const isAvailable =
       available === null
@@ -23,6 +24,7 @@ export async function GET(req: Request) {
       region,
       isAvailable,
       hospitalId,
+      type,
     });
 
     return NextResponse.json(ambulances, { status: 200 });
@@ -35,11 +37,26 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { driverName, licensePlate, contactNumber, region, hospitalId } = body || {};
+    const {
+      driverName,
+      licensePlate,
+      contactNumber,
+      region,
+      type,
+      vehicleModel,
+      equipment,
+      drivingLicenseNumber,
+      drivingLicenseUrl,
+      rcDocumentUrl,
+      vehiclePhotoUrl,
+      hospitalId,
+      currentLat,
+      currentLng,
+    } = body || {};
 
     if (!driverName || !licensePlate || !contactNumber || !region) {
       return NextResponse.json(
-        { message: "driverName, licensePlate, contactNumber, and region are required." },
+        { message: "Driver name, license plate, contact number, and region are required." },
         { status: 400 }
       );
     }
@@ -49,7 +66,16 @@ export async function POST(req: Request) {
       licensePlate,
       contactNumber,
       region,
+      type,
+      vehicleModel,
+      equipment,
+      drivingLicenseNumber,
+      drivingLicenseUrl,
+      rcDocumentUrl,
+      vehiclePhotoUrl,
       hospitalId,
+      currentLat: currentLat ? Number(currentLat) : undefined,
+      currentLng: currentLng ? Number(currentLng) : undefined,
     });
 
     return NextResponse.json(newAmbulance, { status: 201 });
@@ -61,6 +87,6 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
+    return NextResponse.json({ message: e.message || "Internal Server Error" }, { status: 500 });
   }
 }
