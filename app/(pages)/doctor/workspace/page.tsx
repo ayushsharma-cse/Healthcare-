@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { Clock, Play, Square, FileText, Send, Calendar as CalendarIcon, Loader2, Brain, X } from 'lucide-react';
+import { Clock, Play, Square, FileText, Send, Calendar as CalendarIcon, Loader2, Brain, X, Video, ExternalLink } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import BrainTumorPrediction from '@/components/BrainTumorPrediction';
 
@@ -177,7 +177,16 @@ export default function DoctorWorkspace() {
                         <h1 className="text-3xl font-bold text-gray-900">Dedicated Doctor Workspace</h1>
                         <p className="text-gray-500 mt-2">Manage your daily schedule, consultation timers, and digital prescriptions.</p>
                     </div>
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3">
+                        <a
+                            href="/consultation"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-2 bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-xs font-bold px-4 py-2 rounded-xl transition-all shadow-sm"
+                        >
+                            <Video className="w-4 h-4" />
+                            Instant Telehealth Room
+                        </a>
                         <Button onClick={() => setShowTumorTool(!showTumorTool)} variant={showTumorTool ? "default" : "outline"} className="flex items-center gap-2">
                             <Brain className="w-4 h-4" /> {showTumorTool ? 'Back to Schedule' : 'Brain Tumor Analysis'}
                         </Button>
@@ -213,19 +222,38 @@ export default function DoctorWorkspace() {
                                     {activeAppointment ? (
                                         <div className="flex flex-col md:flex-row items-center justify-between gap-6">
                                             <div>
-                                                <h3 className="text-2xl font-bold text-gray-900">{activeAppointment.patient.name}</h3>
+                                                <div className="flex items-center gap-2">
+                                                    <h3 className="text-2xl font-bold text-gray-900">{activeAppointment.patient.name}</h3>
+                                                    {activeAppointment.type === 'VIDEO_CALL' && (
+                                                        <span className="text-xs px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold flex items-center gap-1">
+                                                            <Video className="w-3.5 h-3.5" /> Video OPD
+                                                        </span>
+                                                    )}
+                                                </div>
                                                 <p className="text-gray-500">{activeAppointment.service.name}</p>
                                                 <div className="mt-4 flex items-center gap-2 text-emerald-700 font-mono text-3xl font-bold tracking-wider">
                                                     <Clock className="w-7 h-7" /> {formatTime(timerSeconds)}
                                                 </div>
                                             </div>
 
-                                            <Button
-                                                onClick={endConsultation}
-                                                className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 h-16 px-8 rounded-xl font-bold text-lg"
-                                            >
-                                                <Square className="w-5 h-5 mr-no-2 fill-current" /> Finish & Write E-Rx
-                                            </Button>
+                                            <div className="flex flex-col sm:flex-row items-center gap-3">
+                                                <a
+                                                    href={`/consultation?roomID=${activeAppointment.id}`}
+                                                    target="_blank"
+                                                    rel="noreferrer"
+                                                    className="inline-flex items-center justify-center gap-2 bg-purple-600 hover:bg-purple-700 text-white h-14 px-6 rounded-xl font-bold text-base shadow-lg shadow-purple-600/20 transition-all hover:scale-[1.02] active:scale-[0.98]"
+                                                >
+                                                    <Video className="w-5 h-5" />
+                                                    {activeAppointment.type === 'VIDEO_CALL' ? 'Join Video Call Room' : 'Start Video Call'}
+                                                </a>
+
+                                                <Button
+                                                    onClick={endConsultation}
+                                                    className="bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 h-14 px-6 rounded-xl font-bold text-base"
+                                                >
+                                                    <Square className="w-4 h-4 mr-2 fill-current" /> Finish & Write E-Rx
+                                                </Button>
+                                            </div>
                                         </div>
                                     ) : (
                                         <div className="text-center py-8 text-gray-500">
@@ -260,6 +288,11 @@ export default function DoctorWorkspace() {
                                                         <div>
                                                             <h4 className="font-bold text-gray-900 leading-tight">{apt.patient.name}</h4>
                                                             <p className="text-sm text-gray-500">{apt.service.name}</p>
+                                                            {apt.type === 'VIDEO_CALL' && (
+                                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 inline-flex items-center gap-1 mt-1">
+                                                                    <Video className="w-3 h-3" /> Video Consultation
+                                                                </span>
+                                                            )}
                                                         </div>
                                                     </div>
 

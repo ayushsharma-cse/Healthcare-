@@ -1,126 +1,334 @@
 "use client";
 
-import React, { useRef, useState, useEffect, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { useState, useEffect, Suspense } from "react";
+import { useSearchParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import Link from "next/link";
+import {
+  Video,
+  PhoneOff,
+  Copy,
+  Check,
+  MessageCircle,
+  Shield,
+  Stethoscope,
+  User,
+  Sparkles,
+  ArrowLeft,
+  CheckCircle2,
+  Clock,
+  Share2,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const ConsultationInner: React.FC = () => {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const roomFromUrl = searchParams.get("roomID") || "";
+  const { data: session } = useSession();
 
+  const roomFromUrl = searchParams.get("roomID") || "";
   const [meetingId, setMeetingId] = useState(roomFromUrl);
-  const [isJoined, setIsJoined] = useState(!!roomFromUrl); 
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const zegoInstanceRef = useRef<any>(null);
+  const [isJoined, setIsJoined] = useState(!!roomFromUrl);
+
+  // User identity
+  const userRole = (session?.user as any)?.role;
+  const defaultName = session?.user?.name
+    ? userRole === "DOCTOR"
+      ? `Dr. ${session.user.name}`
+      : session.user.name
+    : "";
+
+  const [displayName, setDisplayName] = useState(defaultName);
+  const [copied, setCopied] = useState(false);
+  const [activeTab, setActiveTab] = useState<"join" | "create">("join");
 
   useEffect(() => {
-    let isMounted = true;
-    const startMeeting = async (element: HTMLDivElement) => {
-      const appID = 1556082826;
-      const serverSecret = "dc719e187e01d9f60859b535212a71d8";
-
-      const { ZegoUIKitPrebuilt } = await import("@zegocloud/zego-uikit-prebuilt");
-
-      const kitToken = ZegoUIKitPrebuilt.generateKitTokenForTest(
-        appID,
-        serverSecret,
-        meetingId,
-        Date.now().toString(),
-        "User"
-      );
-
-      const zp = ZegoUIKitPrebuilt.create(kitToken);
-      zegoInstanceRef.current = zp;
-
-      zp.joinRoom({
-        container: element,
-        sharedLinks: [
-          { name: "Invite Link", url: `${window.location.origin}/consultation?roomID=${meetingId}` },
-        ],
-        scenario: { mode: ZegoUIKitPrebuilt.OneONoneCall },
-        showPreJoinView: true,
-      });
-    };
-
-    if (isJoined && containerRef.current) startMeeting(containerRef.current);
-
-    return () => {
-      // Cleanup: stop camera/mic and destroy SDK instance
-      if (zegoInstanceRef.current) {
-        zegoInstanceRef.current.destroy();
-        zegoInstanceRef.current = null;
-      }
-    };
-  }, [isJoined, meetingId]);
-
-  const handleLeave = () => {
-    if (zegoInstanceRef.current) {
-      zegoInstanceRef.current.destroy();
-      zegoInstanceRef.current = null;
+    if (defaultName && !displayName) {
+      setDisplayName(defaultName);
     }
-    setIsJoined(false);
-    setMeetingId("");
-    window.history.replaceState(null, "", "/consultation"); // clean URL
+  }, [defaultName, displayName]);
+
+  useEffect(() => {
+    if (roomFromUrl) {
+      setMeetingId(roomFromUrl);
+      setIsJoined(true);
+    }
+  }, [roomFromUrl]);
+
+  // Generate instant clean room code
+  const generateInstantRoom = () => {
+    const randomCode = `DOC-${Math.floor(1000 + Math.random() * 9000)}`;
+    setMeetingId(randomCode);
+    setActiveTab("create");
   };
 
+  const getShareUrl = () => {
+    if (typeof window === "undefined") return "";
+    return `${window.location.origin}/consultation?roomID=${meetingId.trim()}`;
+  };
+
+  const copyToClipboard = () => {
+    navigator.clipboard.writeText(getShareUrl());
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  };
+
+  // Safe sanitized room string for WebRTC bridge
+  const sanitizedRoom = (meetingId.trim() || "general_opd").replace(
+    /[^a-zA-Z0-9_-]/g,
+    "_"
+  );
+
+  const activeUserName =
+    displayName.trim() ||
+    (session?.user?.name
+      ? userRole === "DOCTOR"
+        ? `Dr. ${session.user.name}`
+        : session.user.name
+      : `Patient_${Math.floor(1000 + Math.random() * 9000)}`);
+
+  const handleLeave = () => {
+    setIsJoined(false);
+    if (userRole === "DOCTOR") {
+      router.push("/doctor/workspace");
+    } else {
+      router.push("/dashboard");
+    }
+  };
+
+  // LOBBY VIEW (Before entering room)
   if (!isJoined) {
-    // Step 1: Ask for Meeting ID
+    const shareUrl = getShareUrl();
+    const whatsappMessage = encodeURIComponent(
+      `Hello, your doctor is ready for your video consultation. Click this secure link to join the video room:\n${shareUrl}`
+    );
+
     return (
-      <div className="min-h-screen flex items-center justify-center bg-emerald-50 p-4">
-        <div className="bg-white shadow-xl rounded-2xl p-8 w-full max-w-md text-center border border-green-200">
-          <h1 className="text-3xl font-semibold text-emerald-700 mb-6">Join Video Consultation</h1>
-          <input
-            type="text"
-            placeholder="Enter Meeting ID"
-            value={meetingId}
-            onChange={(e) => setMeetingId(e.target.value)}
-            className="w-full px-4 py-3 border border-emerald-300 rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none mb-5 text-gray-800 placeholder-gray-400 transition"
-          />
-          <button
-            onClick={() => meetingId.trim() && setIsJoined(true)}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-medium py-2.5 rounded-lg transition duration-200"
-          >
-            Join Call
-          </button>
-          <p className="text-sm text-gray-500 mt-4">
-            Enter the meeting ID shared with you to start your consultation.
-          </p>
+      <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-50 flex items-center justify-center p-4">
+        <div className="bg-white shadow-2xl rounded-3xl p-6 sm:p-10 w-full max-w-lg border border-emerald-100">
+          {/* Header */}
+          <div className="text-center mb-6">
+            <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-inner">
+              <Video className="w-7 h-7" />
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+              Telehealth Video Consultation
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 mt-1">
+              Encrypted, browser-to-browser HD video consultation • 100% Free
+            </p>
+          </div>
+
+          {/* Tab Selector */}
+          <div className="flex bg-slate-100 p-1 rounded-2xl mb-6">
+            <button
+              onClick={() => setActiveTab("join")}
+              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+                activeTab === "join"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              Join Consultation Room
+            </button>
+            <button
+              onClick={() => {
+                if (!meetingId) generateInstantRoom();
+                setActiveTab("create");
+              }}
+              className={`flex-1 py-2 text-xs font-bold rounded-xl transition-all ${
+                activeTab === "create"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              Instant Room / Share Link
+            </button>
+          </div>
+
+          {/* Form Content */}
+          <div className="space-y-4">
+            {/* Display Name */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Your Display Name *
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  placeholder="e.g. Dr. Rajesh or Rahul Verma"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Room ID Input */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  Consultation Room ID *
+                </label>
+                <button
+                  type="button"
+                  onClick={generateInstantRoom}
+                  className="text-[11px] text-emerald-600 hover:text-emerald-700 font-bold flex items-center gap-1"
+                >
+                  <Sparkles className="w-3 h-3" />
+                  Generate New ID
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="e.g. DOC-4821 or Appointment ID"
+                value={meetingId}
+                onChange={(e) => setMeetingId(e.target.value)}
+                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold tracking-wide uppercase focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 outline-none"
+              />
+            </div>
+
+            {/* If in "Create" mode, show WhatsApp share and Copy Link */}
+            {activeTab === "create" && meetingId && (
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 space-y-3">
+                <span className="text-xs font-bold text-emerald-900 block">
+                  Share this consultation room with patient:
+                </span>
+
+                <div className="flex gap-2">
+                  <a
+                    href={`https://wa.me/?text=${whatsappMessage}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-[#25D366] hover:bg-[#20ba59] text-white font-bold text-xs py-2.5 px-3 rounded-xl shadow-sm transition-all"
+                  >
+                    <MessageCircle className="w-4 h-4 fill-white" />
+                    Share on WhatsApp
+                  </a>
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={copyToClipboard}
+                    className="flex-1 text-xs font-semibold rounded-xl border-emerald-300 hover:bg-emerald-100"
+                  >
+                    {copied ? (
+                      <span className="flex items-center gap-1 text-emerald-700">
+                        <Check className="w-3.5 h-3.5" />
+                        Copied Link!
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-slate-700">
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy Link
+                      </span>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Enter Call Button */}
+            <Button
+              onClick={() => {
+                if (meetingId.trim()) setIsJoined(true);
+              }}
+              disabled={!meetingId.trim()}
+              className="w-full h-12 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-full shadow-lg shadow-emerald-600/20 mt-2"
+            >
+              Enter Video Consultation Room
+            </Button>
+          </div>
+
+          {/* Highlights */}
+          <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400">
+            <span className="flex items-center gap-1 text-emerald-700 font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              HD Video & Screen Share
+            </span>
+            <span className="flex items-center gap-1">
+              <Shield className="w-3.5 h-3.5 text-slate-400" />
+              End-to-End Encrypted
+            </span>
+          </div>
         </div>
       </div>
     );
   }
 
+  // ACTIVE IN-CALL VIEW (UNIVERSAL WEBRTC ENGINE)
   return (
-    <div className="flex flex-col h-screen w-screen from-emerald-100 via-white to-green-50 text-gray-800">
-      <header className="flex items-center justify-between px-6 py-3 bg-emerald-600 text-white shadow-md">
-        <h1 className="text-xl font-semibold">💬 Video Consultation</h1>
+    <div className="flex flex-col h-screen w-screen bg-slate-950 text-slate-100 overflow-hidden">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between px-4 sm:px-6 py-3 bg-slate-900 border-b border-slate-800 z-10 shrink-0">
         <div className="flex items-center gap-3">
-          <span className="text-sm opacity-90">
-            Room: <strong>{meetingId}</strong>
-          </span>
+          <div className="w-8 h-8 rounded-lg bg-emerald-600 flex items-center justify-center text-white">
+            <Stethoscope className="w-4 h-4" />
+          </div>
+          <div>
+            <h1 className="text-sm font-bold text-white flex items-center gap-2">
+              Telehealth Consultation
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 font-mono">
+                HD WebRTC
+              </span>
+            </h1>
+            <p className="text-[11px] text-slate-400">
+              Room: <span className="font-mono text-slate-200">{meetingId}</span> • You:{" "}
+              <span className="font-medium text-emerald-400">{activeUserName}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Copy invite link in-call */}
           <button
-            onClick={handleLeave}
-            className="bg-white text-emerald-700 px-3 py-1 rounded-md text-sm font-medium hover:bg-emerald-100 transition"
+            onClick={copyToClipboard}
+            className="hidden sm:inline-flex items-center gap-1 text-xs text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-full transition-colors"
           >
-            Leave
+            {copied ? (
+              <Check className="w-3.5 h-3.5 text-emerald-400" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            {copied ? "Link Copied" : "Copy Invite Link"}
           </button>
+
+          <Button
+            onClick={handleLeave}
+            className="bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-bold px-4 py-1.5 shadow"
+          >
+            <PhoneOff className="w-3.5 h-3.5 mr-1.5" />
+            Leave Consultation
+          </Button>
         </div>
       </header>
 
-      <div
-        ref={containerRef}
-        className="flex-1 m-4 rounded-xl overflow-hidden border border-emerald-200 shadow-lg bg-white"
-      />
-
-      <footer className="py-2 text-center text-xs text-gray-500 border-t border-emerald-200">
-        Powered by <span className="text-emerald-600 font-medium">HealthCare+</span>
-      </footer>
+      {/* WEBRTC HD VIDEO CALL CONTAINER */}
+      <div className="flex-1 w-full h-full bg-black relative">
+        <iframe
+          src={`https://p2p.mirotalk.com/join?room=HealthCare_${sanitizedRoom}&name=${encodeURIComponent(
+            activeUserName
+          )}&audio=1&video=1&screen=1&chat=1&notify=0`}
+          allow="camera; microphone; speaker-selection; display-capture; fullscreen; clipboard-read; clipboard-write; web-share; autoplay; picture-in-picture; screen-wake-lock"
+          allowFullScreen={true}
+          className="w-full h-full border-none"
+          title="Telehealth Video Consultation Room"
+        />
+      </div>
     </div>
   );
 };
 
 export default function VideoConsultationPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-gray-600">Loading consultation...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-900 flex items-center justify-center text-slate-300 text-sm">
+          Loading video consultation room...
+        </div>
+      }
+    >
       <ConsultationInner />
     </Suspense>
   );
