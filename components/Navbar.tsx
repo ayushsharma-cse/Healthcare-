@@ -2,24 +2,42 @@
 
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { useSession, signOut, signIn } from "next-auth/react";
+import { usePathname } from "next/navigation";
+import { useSession, signOut } from "next-auth/react";
 import {
-  Menu, X, User, LogOut, Shield, Building2,
-  ChevronDown, Bell, Calendar, Phone, Stethoscope, MapPin, Truck,
+  Menu,
+  X,
+  User,
+  LogOut,
+  Shield,
+  Building2,
+  ChevronDown,
+  Calendar,
+  Stethoscope,
+  MapPin,
+  Ambulance,
+  Truck,
+  Video,
+  Bot,
+  LayoutDashboard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProtectedLink from "./ProtectedLink";
 import { motion, AnimatePresence } from "framer-motion";
 
-const NAV_LINKS = [
-  { label: "Services", href: "#services" },
-  { label: "About", href: "#about" },
-  { label: "Contact", href: "#contact" },
+const PRIMARY_NAV = [
+  { label: "Book Appointment", href: "/appointments/hospitals", icon: Calendar },
+  { label: "Hospitals Near Me", href: "/hospitals-near-me", icon: MapPin },
+  { label: "Services", href: "/services", icon: Stethoscope },
+  { label: "Ambulance & Vehicles", href: "/ambulances", icon: Ambulance },
+  { label: "Telehealth", href: "/consultation", icon: Video },
+  { label: "AI Assistant", href: "/chat", icon: Bot },
 ];
 
 export const Navbar = () => {
   const { data: session } = useSession();
+  const pathname = usePathname();
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const [adminOpen, setAdminOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -51,10 +69,10 @@ export const Navbar = () => {
       className={`sticky top-0 z-50 transition-all duration-300 ${
         scrolled
           ? "bg-white/95 backdrop-blur-xl border-b border-slate-200/80 shadow-sm"
-          : "bg-white/90 backdrop-blur-md"
+          : "bg-white/95 backdrop-blur-md border-b border-slate-100"
       }`}
     >
-      <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-6">
+      <div className="container mx-auto px-4 h-16 flex items-center justify-between gap-4">
         {/* ── Logo ── */}
         <Link href="/" className="flex items-center gap-2.5 shrink-0">
           <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shadow-md shadow-emerald-200">
@@ -66,57 +84,49 @@ export const Navbar = () => {
         </Link>
 
         {/* ── Desktop Nav ── */}
-        <nav className="hidden md:flex items-center gap-1">
-          {NAV_LINKS.map((l) => (
-            <Link
-              key={l.href}
-              href={l.href}
-              className="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-all"
-            >
-              {l.label}
-            </Link>
-          ))}
-
-          <Link
-            href="/hospitals-near-me"
-            className="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
-          >
-            <MapPin className="h-4 w-4 text-emerald-600" />
-            Hospitals Near Me
-          </Link>
-
-          <Link
-            href="/ambulances"
-            className="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
-          >
-            <Truck className="h-4 w-4 text-emerald-600" />
-            Ambulance & Vehicles
-          </Link>
-
-          {session ? (
+        <nav className="hidden lg:flex items-center gap-1">
+          {session && (
             <Link
               href="/dashboard"
-              className="ml-1 px-3.5 py-2 rounded-lg text-sm font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition-all flex items-center gap-1.5 shadow-sm"
+              className={`px-3 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-1.5 mr-1 ${
+                pathname === "/dashboard"
+                  ? "bg-emerald-600 text-white shadow-md shadow-emerald-200"
+                  : "text-emerald-800 bg-emerald-100/90 hover:bg-emerald-200"
+              }`}
             >
-              <Building2 className="h-4 w-4 text-emerald-700" />
+              <LayoutDashboard className="h-4 w-4" />
               My Dashboard
             </Link>
-          ) : (
-            <Link
-              href="/login"
-              className="ml-1 px-3.5 py-2 rounded-lg text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
-            >
-              <Calendar className="h-4 w-4" />
-              Book Appointment
-            </Link>
           )}
+
+          {PRIMARY_NAV.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              pathname === item.href ||
+              (item.href !== "/" && pathname.startsWith(item.href));
+
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`px-3 py-2 rounded-xl text-sm font-medium transition-all flex items-center gap-1.5 ${
+                  isActive
+                    ? "bg-emerald-50 text-emerald-700 font-bold"
+                    : "text-slate-600 hover:text-emerald-700 hover:bg-emerald-50/60"
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${isActive ? "text-emerald-600" : "text-slate-400"}`} />
+                {item.label}
+              </Link>
+            );
+          })}
 
           {/* Admin dropdown */}
           {session && (userRole === "HOSPITAL_ADMIN" || userRole === "HOSPITAL_STAFF" || userRole === "SUPER_ADMIN") && (
             <div className="relative ml-1" ref={adminRef}>
               <button
                 onClick={() => setAdminOpen((p) => !p)}
-                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all"
+                className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-all"
               >
                 <Shield className="h-4 w-4 text-slate-500" />
                 Admin
@@ -129,7 +139,7 @@ export const Navbar = () => {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.97 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 shadow-xl rounded-2xl overflow-hidden py-1"
+                    className="absolute right-0 mt-2 w-52 bg-white border border-slate-200 shadow-xl rounded-2xl overflow-hidden py-1 z-50"
                   >
                     {(userRole === "HOSPITAL_ADMIN" || userRole === "HOSPITAL_STAFF") && (
                       <ProtectedLink
@@ -158,8 +168,8 @@ export const Navbar = () => {
           )}
         </nav>
 
-        {/* ── Auth ── */}
-        <div className="hidden md:flex items-center gap-3">
+        {/* ── Auth / User Corner ── */}
+        <div className="hidden lg:flex items-center gap-3">
           {!session ? (
             <>
               <Link
@@ -184,7 +194,7 @@ export const Navbar = () => {
                 <div className="h-7 w-7 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-500 flex items-center justify-center text-white text-xs font-black shadow-sm">
                   {session.user?.email?.slice(0, 1).toUpperCase()}
                 </div>
-                <span className="text-sm font-semibold text-slate-700 max-w-[100px] truncate">
+                <span className="text-sm font-semibold text-slate-700 max-w-[110px] truncate">
                   {session.user?.name || session.user?.email?.split("@")[0]}
                 </span>
                 <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform ${profileOpen ? "rotate-180" : ""}`} />
@@ -197,7 +207,7 @@ export const Navbar = () => {
                     animate={{ opacity: 1, y: 0, scale: 1 }}
                     exit={{ opacity: 0, y: 8, scale: 0.97 }}
                     transition={{ duration: 0.15 }}
-                    className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 shadow-xl rounded-2xl overflow-hidden py-1"
+                    className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 shadow-xl rounded-2xl overflow-hidden py-1 z-50"
                   >
                     <div className="px-4 py-3 border-b border-slate-100">
                       <p className="text-xs text-slate-500 font-medium">Signed in as</p>
@@ -206,6 +216,16 @@ export const Navbar = () => {
                         {userRole?.replace("_", " ")}
                       </span>
                     </div>
+
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setProfileOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                    >
+                      <LayoutDashboard className="h-4 w-4 text-emerald-600" />
+                      Citizen Dashboard
+                    </Link>
+
                     {userRole === "DOCTOR" && (
                       <Link
                         href="/doctor/workspace"
@@ -226,17 +246,9 @@ export const Navbar = () => {
                         Agent & Emergency Portal
                       </Link>
                     )}
-                    <Link
-                      href="/dashboard"
-                      onClick={() => setProfileOpen(false)}
-                      className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
-                    >
-                      <User className="h-4 w-4 text-slate-400" />
-                      My Profile
-                    </Link>
                     <div className="border-t border-slate-100 mt-1 pt-1">
                       <button
-                        onClick={() => { signOut(); setProfileOpen(false); }}
+                        onClick={() => { signOut({ callbackUrl: "/" }); setProfileOpen(false); }}
                         className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 transition-colors"
                       >
                         <LogOut className="h-4 w-4" />
@@ -252,7 +264,7 @@ export const Navbar = () => {
 
         {/* ── Mobile Hamburger ── */}
         <button
-          className="md:hidden p-2 rounded-xl hover:bg-slate-100 transition-colors"
+          className="lg:hidden p-2 rounded-xl hover:bg-slate-100 transition-colors"
           onClick={() => setMobileOpen((p) => !p)}
           aria-label="Toggle menu"
         >
@@ -267,44 +279,42 @@ export const Navbar = () => {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="md:hidden overflow-hidden bg-white border-t border-slate-100 shadow-lg"
+            className="lg:hidden overflow-hidden bg-white border-t border-slate-100 shadow-xl"
           >
             <div className="px-4 py-4 space-y-1">
-              {NAV_LINKS.map((l) => (
-                <Link
-                  key={l.href}
-                  href={l.href}
-                  onClick={() => setMobileOpen(false)}
-                  className="block px-4 py-3 rounded-xl text-sm font-medium text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
-                >
-                  {l.label}
-                </Link>
-              ))}
-              <Link
-                href="/hospitals-near-me"
-                className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
-                onClick={() => setMobileOpen(false)}
-              >
-                <MapPin className="h-4 w-4" /> Hospitals Near Me
-              </Link>
-
-              {session ? (
+              {session && (
                 <Link
                   href="/dashboard"
-                  className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 transition-colors"
                   onClick={() => setMobileOpen(false)}
+                  className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-bold transition-colors ${
+                    pathname === "/dashboard"
+                      ? "bg-emerald-600 text-white"
+                      : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                  }`}
                 >
-                  <Building2 className="h-4 w-4 text-emerald-700" /> My Dashboard
-                </Link>
-              ) : (
-                <Link
-                  href="/login"
-                  className="flex items-center gap-2 px-4 py-3 rounded-xl text-sm font-semibold text-emerald-700 hover:bg-emerald-50 transition-colors"
-                  onClick={() => setMobileOpen(false)}
-                >
-                  <Calendar className="h-4 w-4" /> Book Appointment
+                  <LayoutDashboard className="h-4 w-4" /> My Dashboard
                 </Link>
               )}
+
+              {PRIMARY_NAV.map((item) => {
+                const Icon = item.icon;
+                const isActive = pathname === item.href || (item.href !== "/" && pathname.startsWith(item.href));
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={`flex items-center gap-2.5 px-4 py-3 rounded-xl text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-emerald-50 text-emerald-700 font-bold"
+                        : "text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
+                    }`}
+                  >
+                    <Icon className={`h-4 w-4 ${isActive ? "text-emerald-600" : "text-slate-400"}`} />
+                    {item.label}
+                  </Link>
+                );
+              })}
 
               <div className="border-t border-slate-100 pt-3 mt-3">
                 {!session ? (
@@ -331,7 +341,7 @@ export const Navbar = () => {
                       <span className="text-[10px] font-black uppercase tracking-widest text-emerald-600">{userRole}</span>
                     </div>
                     <button
-                      onClick={() => { signOut(); setMobileOpen(false); }}
+                      onClick={() => { signOut({ callbackUrl: "/" }); setMobileOpen(false); }}
                       className="w-full flex items-center gap-2 px-4 py-3 rounded-xl text-sm text-red-600 hover:bg-red-50 transition-colors"
                     >
                       <LogOut className="h-4 w-4" /> Sign Out

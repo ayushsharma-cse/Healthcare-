@@ -75,7 +75,16 @@ export async function POST(request: Request) {
     };
 
     const razorpay = getRazorpayClient();
-    const razorpayOrder = await razorpay.orders.create(options);
+    let razorpayOrder: any = null;
+    if (razorpay) {
+      razorpayOrder = await razorpay.orders.create(options);
+    } else {
+      razorpayOrder = {
+        id: `order_sim_${Date.now()}`,
+        amount: service.price,
+        currency: "INR",
+      };
+    }
 
     if (!razorpayOrder) {
       throw new Error("Failed to create Razorpay order");

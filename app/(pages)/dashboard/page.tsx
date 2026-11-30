@@ -363,6 +363,17 @@ export default function PatientDashboardPage() {
                     </div>
 
                     <div className="flex items-center gap-2 self-end md:self-center">
+                      {apt.type === "VIDEO_CALL" && apt.status !== "CANCELED" && (
+                        <Link href={`/consultation?roomID=${apt.id}`}>
+                          <Button
+                            size="sm"
+                            className="text-xs font-bold rounded-xl bg-purple-600 hover:bg-purple-700 text-white"
+                          >
+                            <Video className="h-3.5 w-3.5 mr-1" />
+                            Join Video
+                          </Button>
+                        </Link>
+                      )}
                       <Link href={`/appointments/confirmation/${apt.id}`}>
                         <Button
                           variant="outline"

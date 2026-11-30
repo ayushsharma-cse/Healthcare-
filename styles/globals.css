@@ -123,3 +123,22 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Universal cursor pointer for all buttons & clickable button roles */
+button,
+[role="button"],
+[type="button"],
+[type="submit"],
+[type="reset"] {
+  cursor: pointer !important;
+}
+
+button:disabled,
+button[disabled],
+[role="button"][aria-disabled="true"],
+[type="button"]:disabled,
+[type="submit"]:disabled,
+[type="reset"]:disabled {
+  cursor: not-allowed !important;
+}
+

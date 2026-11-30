@@ -79,10 +79,15 @@ export default function DoctorsSection() {
                 <p className="text-emerald-700 font-medium mb-3">
                   {doctor.specialty}
                 </p>
-                <div className="flex justify-center items-center text-sm text-gray-600">
+                <div className="flex justify-center items-center text-sm text-gray-600 mb-4">
                   <Clock className="w-4 h-4 mr-2" />
                   {doctor.availability}
                 </div>
+                <a href="/appointments/hospitals" className="block w-full">
+                  <button className="w-full py-2.5 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm rounded-xl transition shadow-sm hover:shadow">
+                    Book Appointment
+                  </button>
+                </a>
               </div>
             </motion.div>
           ))}

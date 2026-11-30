@@ -31,7 +31,7 @@ export default function HeroSection() {
     color: "from-emerald-500 to-teal-500",
     bg: "bg-emerald-50",
     textColor: "text-emerald-700",
-    protected: true,
+    protected: false,
   },
   {
     icon: <Video className="h-6 w-6" />,
@@ -112,21 +112,32 @@ export default function HeroSection() {
 
             {/* CTA Buttons */}
             <div className="flex flex-wrap gap-4 mb-12">
-              <Link href={session ? "/dashboard" : "/login"}>
+              <Link href="/appointments/hospitals">
                 <Button className="h-14 px-8 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-base font-bold shadow-lg shadow-emerald-200 hover:shadow-xl hover:shadow-emerald-200 transition-all group">
                   <Calendar className="h-5 w-5 mr-2" />
-                  {session ? "Open Citizen Dashboard" : "Choose Facility & Book"}
+                  Choose Facility & Book OPD
                   <ArrowRight className="h-5 w-5 ml-2 group-hover:translate-x-1 transition-transform" />
                 </Button>
               </Link>
-              <Link href="/hospital-register">
-                <Button
-                  variant="outline"
-                  className="h-14 px-8 rounded-2xl border-2 border-slate-200 text-slate-700 text-base font-bold hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
-                >
-                  Register Hospital
-                </Button>
-              </Link>
+              {session ? (
+                <Link href="/dashboard">
+                  <Button
+                    variant="outline"
+                    className="h-14 px-8 rounded-2xl border-2 border-slate-200 text-slate-700 text-base font-bold hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
+                  >
+                    My Dashboard
+                  </Button>
+                </Link>
+              ) : (
+                <Link href="/hospital-register">
+                  <Button
+                    variant="outline"
+                    className="h-14 px-8 rounded-2xl border-2 border-slate-200 text-slate-700 text-base font-bold hover:border-emerald-300 hover:bg-emerald-50 hover:text-emerald-700 transition-all"
+                  >
+                    Register Hospital
+                  </Button>
+                </Link>
+              )}
             </div>
 
             {/* Trust indicators */}

@@ -21,17 +21,18 @@ interface SlotGridProps {
 
 export default function SlotGrid({ slots, selectedSlotId, onSelectSlot }: SlotGridProps) {
   const formatTime = (isoDate: string) =>
-    new Date(isoDate).toLocaleTimeString("en-US", {
+    new Date(isoDate).toLocaleTimeString("en-IN", {
       hour: "2-digit",
       minute: "2-digit",
-      hour12: true,
     });
 
-  const morningSlots = slots.filter((s) => new Date(s.startTime).getUTCHours() < 12);
+  const getSlotHour = (isoDate: string) => new Date(isoDate).getHours();
+
+  const morningSlots = slots.filter((s) => getSlotHour(s.startTime) < 12);
   const afternoonSlots = slots.filter(
-    (s) => new Date(s.startTime).getUTCHours() >= 12 && new Date(s.startTime).getUTCHours() < 17
+    (s) => getSlotHour(s.startTime) >= 12 && getSlotHour(s.startTime) < 17
   );
-  const eveningSlots = slots.filter((s) => new Date(s.startTime).getUTCHours() >= 17);
+  const eveningSlots = slots.filter((s) => getSlotHour(s.startTime) >= 17);
 
   const renderSlotSection = (title: string, sectionSlots: Slot[]) => (
     <div className="space-y-4">
