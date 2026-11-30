@@ -239,9 +239,17 @@ export default function AmbulanceRegisterPage() {
           <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight">
             Register Ambulance or Local Vehicle
           </h1>
-          <p className="text-slate-500 text-sm mt-1">
-            Empanel your ambulance, patient van, cab, or mountain 4x4 jeep to provide vital emergency transport across Uttarakhand.
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mt-1">
+            <p className="text-slate-500 text-sm">
+              Empanel your ambulance, patient van, cab, or mountain 4x4 jeep to provide vital emergency transport across Uttarakhand.
+            </p>
+            <Link
+              href="/ambulances/manage"
+              className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 hover:underline shrink-0 inline-flex items-center gap-1"
+            >
+              Already registered? Manage / Edit / Delete Vehicle →
+            </Link>
+          </div>
         </div>
 
         <div className="bg-white rounded-3xl p-6 md:p-8 border border-slate-200 shadow-sm">
