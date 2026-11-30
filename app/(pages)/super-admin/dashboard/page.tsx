@@ -48,6 +48,13 @@ type Ambulance = {
   licensePlate: string;
   contactNumber: string;
   region: string;
+  type?: string;
+  vehicleModel?: string;
+  equipment?: string[];
+  drivingLicenseNumber?: string;
+  drivingLicenseUrl?: string;
+  rcDocumentUrl?: string;
+  vehiclePhotoUrl?: string;
   createdAt: string;
 };
 
@@ -133,12 +140,18 @@ export default function SuperAdminDashboard() {
 
   // 🚦 Handle Actions (Ambulances)
   const handleAmbulanceAction = async (ambulanceId: string, action: "APPROVE" | "REJECT") => {
+    let rejectionReason: string | null = null;
+    if (action === "REJECT") {
+      rejectionReason = prompt("Please enter the reason for rejection (e.g., Invalid DL, Expired RC, Missing Equipment):");
+      if (rejectionReason === null) return; // User cancelled
+    }
+
     setActionLoading(ambulanceId);
     try {
       const res = await fetch("/api/super-admin/ambulances", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ambulanceId, action }),
+        body: JSON.stringify({ ambulanceId, action, rejectionReason }),
       });
 
       const data = await res.json();
@@ -351,61 +364,150 @@ export default function SuperAdminDashboard() {
             ) : (
               <div className="grid gap-6">
                 {ambulances.map((a) => (
-                  <Card key={a.id} className="shadow-sm hover:shadow-md transition-shadow">
-                    <CardHeader>
-                      <CardTitle className="flex items-center gap-2 text-2xl">
-                        <Truck className="h-6 w-6 text-primary" /> {a.driverName}
-                      </CardTitle>
-                      <CardDescription>Ambulance Registration</CardDescription>
+                  <Card key={a.id} className="shadow-sm hover:shadow-md transition-shadow border-slate-200">
+                    <CardHeader className="pb-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <CardTitle className="flex items-center gap-2 text-xl font-bold">
+                          <Truck className="h-5 w-5 text-emerald-600" /> {a.driverName}
+                          <span className="text-sm font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
+                            {a.licensePlate}
+                          </span>
+                        </CardTitle>
+                        <span className="text-xs px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 font-semibold uppercase">
+                          {a.type ? a.type.replace(/_/g, " ") : "BASIC LIFE SUPPORT"}
+                        </span>
+                      </div>
+                      <CardDescription>
+                        {a.vehicleModel || "Emergency Response Ambulance"} • Operating in {a.region}
+                      </CardDescription>
                     </CardHeader>
-                    <CardContent>
-                      <div className="grid md:grid-cols-2 gap-6 mb-6">
-                        <div className="flex gap-3">
-                          <Phone className="h-5 w-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">Contact</p>
-                            <p>{a.contactNumber}</p>
-                          </div>
+                    <CardContent className="space-y-4">
+                      {/* Driver & Vehicle Metadata */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4 bg-slate-50 p-3.5 rounded-2xl text-xs">
+                        <div>
+                          <p className="text-muted-foreground font-medium">Contact Phone</p>
+                          <p className="font-semibold text-slate-900">{a.contactNumber}</p>
                         </div>
-                        <div className="flex gap-3">
-                          <MapPin className="h-5 w-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">Region</p>
-                            <p>{a.region}</p>
-                          </div>
+                        <div>
+                          <p className="text-muted-foreground font-medium">Driving License No.</p>
+                          <p className="font-semibold text-slate-900">{a.drivingLicenseNumber || "Not Provided"}</p>
                         </div>
-                        <div className="flex gap-3">
-                          <Calendar className="h-5 w-5 text-muted-foreground" />
-                          <div>
-                            <p className="text-sm font-medium text-muted-foreground">Registered</p>
-                            <p>{new Date(a.createdAt).toLocaleDateString()}</p>
-                          </div>
+                        <div>
+                          <p className="text-muted-foreground font-medium">Region / City</p>
+                          <p className="font-semibold text-slate-900">{a.region}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground font-medium">Registration Date</p>
+                          <p className="font-semibold text-slate-900">{new Date(a.createdAt).toLocaleDateString()}</p>
                         </div>
                       </div>
 
-                      <div className="flex gap-3">
+                      {/* Equipment Tags */}
+                      {a.equipment && a.equipment.length > 0 && (
+                        <div>
+                          <p className="text-xs font-semibold text-slate-600 mb-1.5">Equipment On-board:</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {a.equipment.map((item, idx) => (
+                              <span
+                                key={idx}
+                                className="text-[11px] bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-md"
+                              >
+                                ✓ {item}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Verification Documents & Photos Preview */}
+                      <div>
+                        <p className="text-xs font-semibold text-slate-600 mb-1.5">Proof Documents Uploaded:</p>
+                        <div className="flex flex-wrap gap-2">
+                          {a.drivingLicenseUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const w = window.open("");
+                                if (w) {
+                                  w.document.write(`<title>Driving License - ${a.driverName}</title><img src="${a.drivingLicenseUrl}" style="max-width:100%"/>`);
+                                }
+                              }}
+                              className="text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl font-medium transition-colors"
+                            >
+                              📄 View Driving License
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400 bg-slate-100 px-2.5 py-1 rounded-xl">
+                              No DL Uploaded
+                            </span>
+                          )}
+
+                          {a.rcDocumentUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const w = window.open("");
+                                if (w) {
+                                  w.document.write(`<title>Vehicle RC - ${a.licensePlate}</title><img src="${a.rcDocumentUrl}" style="max-width:100%"/>`);
+                                }
+                              }}
+                              className="text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl font-medium transition-colors"
+                            >
+                              📋 View Vehicle RC
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400 bg-slate-100 px-2.5 py-1 rounded-xl">
+                              No RC Uploaded
+                            </span>
+                          )}
+
+                          {a.vehiclePhotoUrl ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const w = window.open("");
+                                if (w) {
+                                  w.document.write(`<title>Vehicle Photo - ${a.licensePlate}</title><img src="${a.vehiclePhotoUrl}" style="max-width:100%"/>`);
+                                }
+                              }}
+                              className="text-xs text-emerald-700 hover:text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl font-medium transition-colors"
+                            >
+                              🚐 View Vehicle & Interior Photo
+                            </button>
+                          ) : (
+                            <span className="text-xs text-slate-400 bg-slate-100 px-2.5 py-1 rounded-xl">
+                              No Vehicle Photo
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Actions */}
+                      <div className="flex gap-3 pt-2 border-t border-slate-100">
                         <Button
                           onClick={() => handleAmbulanceAction(a.id, "APPROVE")}
                           disabled={actionLoading === a.id}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-full text-xs font-semibold px-5"
                         >
                           {actionLoading === a.id ? (
                             <Loader className="mr-2 h-4 w-4 animate-spin" />
                           ) : (
                             <CheckCircle className="mr-2 h-4 w-4" />
                           )}
-                          Approve
+                          Approve Ambulance
                         </Button>
                         <Button
                           variant="outline"
                           onClick={() => handleAmbulanceAction(a.id, "REJECT")}
                           disabled={actionLoading === a.id}
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 border-red-200 rounded-full text-xs font-semibold px-5"
                         >
                           {actionLoading === a.id ? (
                             <Loader className="mr-2 h-4 w-4 animate-spin" />
                           ) : (
                             <XCircle className="mr-2 h-4 w-4" />
                           )}
-                          Reject
+                          Reject with Reason
                         </Button>
                       </div>
                     </CardContent>
