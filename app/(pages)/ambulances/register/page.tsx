@@ -63,29 +63,75 @@ export default function AmbulanceRegisterPage() {
   });
 
   const [loading, setLoading] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<any | null>(null);
 
-  const handleFileUpload = (
+  const compressFile = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      if (file.type === "application/pdf") {
+        const reader = new FileReader();
+        reader.onload = (event) => resolve(event.target?.result as string);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+        return;
+      }
+
+      const img = new Image();
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        img.src = e.target?.result as string;
+      };
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const MAX_DIM = 1200;
+        let width = img.width;
+        let height = img.height;
+
+        if (width > height && width > MAX_DIM) {
+          height = Math.round((height * MAX_DIM) / width);
+          width = MAX_DIM;
+        } else if (height > MAX_DIM) {
+          width = Math.round((width * MAX_DIM) / height);
+          height = MAX_DIM;
+        }
+
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.72);
+        resolve(compressed);
+      };
+      img.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  };
+
+  const handleFileUpload = async (
     field: "drivingLicenseUrl" | "rcDocumentUrl" | "vehiclePhotoUrl",
     e: React.ChangeEvent<HTMLInputElement>
   ) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("File size should be less than 5MB");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("File size should be less than 10MB");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
+    setUploadingField(field);
+    try {
+      const dataUrl = await compressFile(file);
       setDocuments((prev) => ({
         ...prev,
-        [field]: event.target?.result as string,
+        [field]: dataUrl,
       }));
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      alert("Failed to process file.");
+    } finally {
+      setUploadingField(null);
+    }
   };
 
   const toggleEquipment = (item: string) => {
@@ -399,17 +445,22 @@ export default function AmbulanceRegisterPage() {
                       Driving License
                     </div>
                     <label className="cursor-pointer inline-block text-[11px] font-medium text-emerald-600 hover:text-emerald-700">
-                      {documents.drivingLicenseUrl ? "Change File" : "Upload DL"}
+                      {uploadingField === "drivingLicenseUrl"
+                        ? "Optimizing..."
+                        : documents.drivingLicenseUrl
+                        ? "Change File"
+                        : "Upload DL"}
                       <input
                         type="file"
                         accept="image/*,.pdf"
+                        disabled={uploadingField !== null}
                         className="hidden"
                         onChange={(e) => handleFileUpload("drivingLicenseUrl", e)}
                       />
                     </label>
                     {documents.drivingLicenseUrl && (
                       <div className="mt-2 text-[10px] text-emerald-600 font-medium">
-                        ✓ File attached
+                        ✓ File attached & optimized
                       </div>
                     )}
                   </div>
@@ -421,17 +472,22 @@ export default function AmbulanceRegisterPage() {
                       Vehicle RC Copy
                     </div>
                     <label className="cursor-pointer inline-block text-[11px] font-medium text-emerald-600 hover:text-emerald-700">
-                      {documents.rcDocumentUrl ? "Change File" : "Upload RC"}
+                      {uploadingField === "rcDocumentUrl"
+                        ? "Optimizing..."
+                        : documents.rcDocumentUrl
+                        ? "Change File"
+                        : "Upload RC"}
                       <input
                         type="file"
                         accept="image/*,.pdf"
+                        disabled={uploadingField !== null}
                         className="hidden"
                         onChange={(e) => handleFileUpload("rcDocumentUrl", e)}
                       />
                     </label>
                     {documents.rcDocumentUrl && (
                       <div className="mt-2 text-[10px] text-emerald-600 font-medium">
-                        ✓ File attached
+                        ✓ File attached & optimized
                       </div>
                     )}
                   </div>
@@ -443,10 +499,15 @@ export default function AmbulanceRegisterPage() {
                       Vehicle & Interior Photo
                     </div>
                     <label className="cursor-pointer inline-block text-[11px] font-medium text-emerald-600 hover:text-emerald-700">
-                      {documents.vehiclePhotoUrl ? "Change Photo" : "Upload Photo"}
+                      {uploadingField === "vehiclePhotoUrl"
+                        ? "Optimizing..."
+                        : documents.vehiclePhotoUrl
+                        ? "Change Photo"
+                        : "Upload Photo"}
                       <input
                         type="file"
                         accept="image/*"
+                        disabled={uploadingField !== null}
                         className="hidden"
                         onChange={(e) => handleFileUpload("vehiclePhotoUrl", e)}
                       />

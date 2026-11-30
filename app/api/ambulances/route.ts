@@ -10,6 +10,7 @@ export async function GET(req: Request) {
     const available = searchParams.get("available");
     const hospitalId = searchParams.get("hospitalId") || undefined;
     const type = searchParams.get("type") as any || undefined;
+    const status = searchParams.get("status") || undefined;
 
     const isAvailable =
       available === null
@@ -25,6 +26,7 @@ export async function GET(req: Request) {
       isAvailable,
       hospitalId,
       type,
+      status,
     });
 
     return NextResponse.json(ambulances, { status: 200 });
