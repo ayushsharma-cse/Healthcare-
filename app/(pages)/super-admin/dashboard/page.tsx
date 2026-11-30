@@ -47,7 +47,18 @@ type Ambulance = {
   driverName: string;
   licensePlate: string;
   contactNumber: string;
+  category?: string;
+  vehicleModel?: string;
   region: string;
+  baseCity?: string;
+  driverLicenseUrl?: string;
+  vehicleRcUrl?: string;
+  insuranceUrl?: string;
+  isPhoneVerified?: boolean;
+  status: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
   createdAt: string;
 };
 
@@ -131,14 +142,14 @@ export default function SuperAdminDashboard() {
     }
   };
 
-  // 🚦 Handle Actions (Ambulances)
-  const handleAmbulanceAction = async (ambulanceId: string, action: "APPROVE" | "REJECT") => {
+  // 🚦 Handle Actions (Ambulances & Local Vehicles)
+  const handleAmbulanceAction = async (ambulanceId: string, action: "APPROVE" | "REJECT", reason?: string) => {
     setActionLoading(ambulanceId);
     try {
       const res = await fetch("/api/super-admin/ambulances", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ambulanceId, action }),
+        body: JSON.stringify({ ambulanceId, action, rejectionReason: reason }),
       });
 
       const data = await res.json();
@@ -336,7 +347,7 @@ export default function SuperAdminDashboard() {
         </section>
       )}
 
-      {/* 🚑 Ambulances Tab */}
+      {/* 🚑 Ambulances & Local Vehicles Tab */}
       {!loading && activeTab === "ambulances" && (
         <section className="py-8 px-4">
           <div className="container mx-auto">
@@ -344,8 +355,8 @@ export default function SuperAdminDashboard() {
               <Card className="border-0 shadow-sm text-center py-16">
                 <CardContent>
                   <CheckCircle className="h-12 w-12 text-green-600 mx-auto mb-4 opacity-50" />
-                  <h3 className="text-lg font-semibold mb-2">No Pending Ambulances</h3>
-                  <p className="text-muted-foreground">All ambulance registrations are reviewed.</p>
+                  <h3 className="text-lg font-semibold mb-2">No Pending Vehicles</h3>
+                  <p className="text-muted-foreground">All ambulance and local vehicle registrations have been reviewed.</p>
                 </CardContent>
               </Card>
             ) : (
@@ -353,52 +364,125 @@ export default function SuperAdminDashboard() {
                 {ambulances.map((a) => (
                   <Card key={a.id} className="shadow-sm hover:shadow-md transition-shadow">
                     <CardHeader>
-                      <CardTitle className="flex items-center gap-2 text-2xl">
-                        <Truck className="h-6 w-6 text-primary" /> {a.driverName}
-                      </CardTitle>
-                      <CardDescription>Ambulance Registration</CardDescription>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <CardTitle className="flex items-center gap-2 text-2xl">
+                          <Truck className="h-6 w-6 text-primary" /> {a.driverName}
+                        </CardTitle>
+                        <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">
+                          {a.category?.replace("_", " ") || "AMBULANCE BLS"}
+                        </Badge>
+                      </div>
+                      <CardDescription>
+                        {a.vehicleModel || "Vehicle Registration"} · Plate: <strong className="font-mono text-foreground">{a.licensePlate}</strong>
+                      </CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="grid md:grid-cols-2 gap-6 mb-6">
                         <div className="flex gap-3">
                           <Phone className="h-5 w-5 text-muted-foreground" />
                           <div>
-                            <p className="text-sm font-medium text-muted-foreground">Contact</p>
-                            <p>{a.contactNumber}</p>
+                            <p className="text-sm font-medium text-muted-foreground">Contact Number</p>
+                            <p className="font-semibold">{a.contactNumber}</p>
+                            <span className="text-xs text-emerald-600 font-medium">
+                              {a.isPhoneVerified ? "✓ Mobile OTP Verified" : "Unverified Mobile"}
+                            </span>
                           </div>
                         </div>
+
                         <div className="flex gap-3">
                           <MapPin className="h-5 w-5 text-muted-foreground" />
                           <div>
-                            <p className="text-sm font-medium text-muted-foreground">Region</p>
-                            <p>{a.region}</p>
+                            <p className="text-sm font-medium text-muted-foreground">Operating Region / Town</p>
+                            <p>{a.baseCity ? `${a.baseCity}, ` : ""}{a.region}</p>
                           </div>
                         </div>
+
                         <div className="flex gap-3">
                           <Calendar className="h-5 w-5 text-muted-foreground" />
                           <div>
-                            <p className="text-sm font-medium text-muted-foreground">Registered</p>
+                            <p className="text-sm font-medium text-muted-foreground">Submitted On</p>
                             <p>{new Date(a.createdAt).toLocaleDateString()}</p>
+                          </div>
+                        </div>
+
+                        <div className="flex gap-3">
+                          <FileText className="h-5 w-5 text-muted-foreground" />
+                          <div>
+                            <p className="text-sm font-medium text-muted-foreground">License Plate</p>
+                            <p className="font-mono font-bold text-slate-800">{a.licensePlate}</p>
+                          </div>
+                        </div>
+
+                        {/* Document Verification Links Box */}
+                        <div className="md:col-span-2 bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2">
+                          <p className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                            <Shield className="h-4 w-4 text-emerald-600" />
+                            Uploaded Legal Verification Documents
+                          </p>
+                          <div className="flex flex-wrap gap-3 pt-1">
+                            {a.driverLicenseUrl ? (
+                              <a
+                                href={a.driverLicenseUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-600 hover:underline"
+                              >
+                                <Link2 className="h-3.5 w-3.5" /> Driving License Proof ↗
+                              </a>
+                            ) : (
+                              <span className="text-xs text-slate-400">License link missing</span>
+                            )}
+
+                            {a.vehicleRcUrl ? (
+                              <a
+                                href={a.vehicleRcUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-600 hover:underline"
+                              >
+                                <Link2 className="h-3.5 w-3.5" /> Vehicle RC Document ↗
+                              </a>
+                            ) : (
+                              <span className="text-xs text-slate-400">RC link missing</span>
+                            )}
+
+                            {a.insuranceUrl && (
+                              <a
+                                href={a.insuranceUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-blue-600 hover:underline"
+                              >
+                                <Link2 className="h-3.5 w-3.5" /> Fitness / Insurance ↗
+                              </a>
+                            )}
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex gap-3">
+                      <div className="flex items-center gap-3">
                         <Button
                           onClick={() => handleAmbulanceAction(a.id, "APPROVE")}
                           disabled={actionLoading === a.id}
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
                         >
                           {actionLoading === a.id ? (
                             <Loader className="mr-2 h-4 w-4 animate-spin" />
                           ) : (
                             <CheckCircle className="mr-2 h-4 w-4" />
                           )}
-                          Approve
+                          Approve Vehicle
                         </Button>
                         <Button
                           variant="outline"
-                          onClick={() => handleAmbulanceAction(a.id, "REJECT")}
+                          onClick={() => {
+                            const reason = prompt("Enter rejection reason for this vehicle (optional):");
+                            if (reason !== null) {
+                              handleAmbulanceAction(a.id, "REJECT", reason);
+                            }
+                          }}
                           disabled={actionLoading === a.id}
+                          className="text-rose-600 border-rose-200 hover:bg-rose-50"
                         >
                           {actionLoading === a.id ? (
                             <Loader className="mr-2 h-4 w-4 animate-spin" />

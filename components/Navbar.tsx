@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useSession, signOut, signIn } from "next-auth/react";
 import {
   Menu, X, User, LogOut, Shield, Building2,
-  ChevronDown, Bell, Calendar, Phone, Stethoscope, MapPin,
+  ChevronDown, Bell, Calendar, Phone, Stethoscope, MapPin, Truck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import ProtectedLink from "./ProtectedLink";
@@ -83,6 +83,14 @@ export const Navbar = () => {
           >
             <MapPin className="h-4 w-4 text-emerald-600" />
             Hospitals Near Me
+          </Link>
+
+          <Link
+            href="/ambulances"
+            className="px-3.5 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-emerald-700 hover:bg-emerald-50 transition-all flex items-center gap-1.5"
+          >
+            <Truck className="h-4 w-4 text-emerald-600" />
+            Ambulance & Vehicles
           </Link>
 
           {session ? (

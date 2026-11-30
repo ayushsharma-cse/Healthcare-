@@ -34,6 +34,14 @@ enum HospitalStatus {
   REJECTED
 }
 
+enum VehicleCategory {
+  AMBULANCE_BLS
+  AMBULANCE_ALS
+  PATIENT_TRANSPORT
+  LOCAL_TAXI
+  MOUNTAIN_4X4
+}
+
 enum AmbulanceStatus {
   PENDING_REVIEW
   APPROVED
@@ -197,18 +205,41 @@ model TimeSlot {
 }
 
 model Ambulance {
-  id            String          @id @default(auto()) @map("_id") @db.ObjectId
-  driverName    String
-  licensePlate  String          @unique
-  region        String
-  isAvailable   Boolean         @default(true)
-  contactNumber String  
-  status        AmbulanceStatus @default(PENDING_REVIEW) 
-  hospitalId    String?         @db.ObjectId
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  id               String          @id @default(auto()) @map("_id") @db.ObjectId
+  driverName       String
+  licensePlate     String          @unique
+  contactNumber    String
+  category         VehicleCategory @default(AMBULANCE_BLS)
+  vehicleModel     String?
+  region           String
+  baseCity         String?
+  isAvailable      Boolean         @default(true)
+  status           AmbulanceStatus @default(PENDING_REVIEW)
+  isPhoneVerified  Boolean         @default(false)
 
-  hospital      Hospital?       @relation(fields: [hospitalId], references: [id])
+  // Document URLs
+  driverLicenseUrl String?
+  vehicleRcUrl     String?
+  insuranceUrl     String?
+
+  // Verification & Audit trail
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  rejectionReason  String?
+
+  hospitalId       String?         @db.ObjectId
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  hospital         Hospital?       @relation(fields: [hospitalId], references: [id])
+}
+
+model DriverOTP {
+  id        String   @id @default(auto()) @map("_id") @db.ObjectId
+  phone     String   @unique
+  code      String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
 }
 
 model ChatSession {

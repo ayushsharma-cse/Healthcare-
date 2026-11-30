@@ -219,6 +219,61 @@ function LoginForm() {
             </Button>
           </div>
 
+          {/* Quick Demo Accounts (No OTP Required) */}
+          <div className="mt-6 pt-5 border-t border-slate-100">
+            <div className="flex items-center gap-1.5 justify-center mb-2.5">
+              <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                1-Click Demo Logins (No OTP Needed)
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("patient@demo.com");
+                  setPassword("demo123");
+                }}
+                className="px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 text-center transition-all"
+              >
+                👤 Patient Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("doctor@demo.com");
+                  setPassword("demo123");
+                }}
+                className="px-3 py-2 rounded-xl border border-teal-200 bg-teal-50 text-teal-800 text-xs font-bold hover:bg-teal-100 text-center transition-all"
+              >
+                🩺 Doctor Demo
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("admin@demo.com");
+                  setPassword("demo123");
+                }}
+                className="px-3 py-2 rounded-xl border border-blue-200 bg-blue-50 text-blue-800 text-xs font-bold hover:bg-blue-100 text-center transition-all"
+              >
+                🏥 Hospital Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmail("superadmin@demo.com");
+                  setPassword("demo123");
+                }}
+                className="px-3 py-2 rounded-xl border border-purple-200 bg-purple-50 text-purple-800 text-xs font-bold hover:bg-purple-100 text-center transition-all"
+              >
+                🛡️ Super Admin
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 text-center mt-2">
+              Password is pre-configured as <code className="font-mono text-emerald-700">demo123</code>
+            </p>
+          </div>
+
           {/* Footer note */}
           <div className="mt-6 pt-5 border-t border-slate-100 text-center">
             <p className="text-xs text-slate-500">
