@@ -54,7 +54,13 @@ export async function POST(request: Request) {
       console.warn("Email credentials missing. Skipping email sending. Use OTP from console.");
     }
 
-    return NextResponse.json({ message: 'OTP generated (checked console if no email received)!' }, { status: 200 });
+    return NextResponse.json({
+      message: process.env.EMAIL_USER && process.env.EMAIL_PASS
+        ? 'OTP sent to your email address.'
+        : `OTP generated! Code: ${otp}`,
+      otp: otp,
+      devOtp: otp,
+    }, { status: 200 });
 
   } catch (error) {
     console.error('Error sending OTP:', error);

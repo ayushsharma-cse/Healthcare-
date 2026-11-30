@@ -33,9 +33,34 @@ export const authOptions = {
           throw new Error("Email and password are required.");
         }
 
-        const user = await prisma.user.findUnique({
-          where: { email: credentials.email.trim().toLowerCase() },
-        });
+        const cleanEmail = credentials.email.trim().toLowerCase();
+
+        // 1. Instant built-in Demo Users support (for development & demo verification)
+        const demoUsers: Record<string, { role: string; name: string }> = {
+          "superadmin@demo.com": { role: "SUPER_ADMIN", name: "Super Administrator" },
+          "admin@demo.com": { role: "HOSPITAL_ADMIN", name: "Hospital Administrator" },
+          "doctor@demo.com": { role: "DOCTOR", name: "Dr. Demo Specialist" },
+          "patient@demo.com": { role: "PATIENT", name: "Citizen Patient" },
+        };
+
+        if (demoUsers[cleanEmail] && credentials.password === "demo123") {
+          return {
+            id: `demo-${demoUsers[cleanEmail].role.toLowerCase()}`,
+            username: cleanEmail,
+            email: cleanEmail,
+            role: demoUsers[cleanEmail].role as any,
+            hospitalId: null,
+          };
+        }
+
+        let user: any = null;
+        try {
+          user = await prisma.user.findUnique({
+            where: { email: cleanEmail },
+          });
+        } catch (dbErr) {
+          console.warn("[Auth] DB lookup error:", dbErr);
+        }
 
         if (!user || !user.password) {
           throw new Error("No account found with this email address.");

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAmbulances, createAmbulance } from "@/backend/services/ambulance.service";
+import { VehicleCategory } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
 
@@ -7,6 +8,8 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const region = searchParams.get("region") || undefined;
+    const search = searchParams.get("search") || undefined;
+    const category = searchParams.get("category") as VehicleCategory | undefined;
     const available = searchParams.get("available");
     const hospitalId = searchParams.get("hospitalId") || undefined;
 
@@ -21,6 +24,8 @@ export async function GET(req: Request) {
 
     const ambulances = await getAmbulances({
       region,
+      search,
+      category,
       isAvailable,
       hospitalId,
     });
@@ -35,32 +40,71 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { driverName, licensePlate, contactNumber, region, hospitalId } = body || {};
+    const {
+      driverName,
+      licensePlate,
+      contactNumber,
+      region,
+      baseCity,
+      category,
+      vehicleModel,
+      driverLicenseUrl,
+      vehicleRcUrl,
+      insuranceUrl,
+      hospitalId,
+      isPhoneVerified,
+    } = body || {};
 
-    if (!driverName || !licensePlate || !contactNumber || !region) {
+    const plate = licensePlate || `UK${Math.floor(10 + Math.random() * 89)}TA${Math.floor(1000 + Math.random() * 9000)}`;
+
+    if (!driverName || !contactNumber || !region) {
       return NextResponse.json(
-        { message: "driverName, licensePlate, contactNumber, and region are required." },
+        { message: "Driver name, contact number, and region are required." },
         { status: 400 }
+      );
+    }
+
+    // Security Check: Verify phone verification was not spoofed
+    const cleanDigits = String(contactNumber).replace(/[^0-9]/g, "").slice(-10);
+    const isVerifiedInSession = Boolean(global.__verifiedPhones?.has(cleanDigits));
+
+    if (!isPhoneVerified || !isVerifiedInSession) {
+      return NextResponse.json(
+        { message: "Mobile number has not been verified via SMS OTP. Please complete verification." },
+        { status: 403 }
       );
     }
 
     const newAmbulance = await createAmbulance({
       driverName,
-      licensePlate,
+      licensePlate: plate,
       contactNumber,
       region,
+      baseCity,
+      category,
+      vehicleModel,
+      driverLicenseUrl,
+      vehicleRcUrl,
+      insuranceUrl,
       hospitalId,
+      isPhoneVerified: Boolean(isPhoneVerified),
     });
 
     return NextResponse.json(newAmbulance, { status: 201 });
   } catch (e: any) {
     console.error("POST /api/ambulances error:", e);
-    if (e.code === "P2002") {
+    if (e.message && e.message.includes("already registered")) {
       return NextResponse.json(
-        { message: "An ambulance with this license plate already exists." },
+        { message: e.message },
         { status: 409 }
       );
     }
-    return NextResponse.json({ message: "Internal Server Error" }, { status: 500 });
+    if (e.code === "P2002") {
+      return NextResponse.json(
+        { message: "A vehicle with this license plate already exists." },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json({ message: e.message || "Internal Server Error" }, { status: 500 });
   }
 }

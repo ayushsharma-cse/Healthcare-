@@ -16,6 +16,7 @@ import {
   Stethoscope,
   MapPin,
   Ambulance,
+  Truck,
   Video,
   Bot,
   LayoutDashboard,
@@ -28,7 +29,7 @@ const PRIMARY_NAV = [
   { label: "Book Appointment", href: "/appointments/hospitals", icon: Calendar },
   { label: "Hospitals Near Me", href: "/hospitals-near-me", icon: MapPin },
   { label: "Services", href: "/services", icon: Stethoscope },
-  { label: "Ambulance 108", href: "/ambulances", icon: Ambulance },
+  { label: "Ambulance & Vehicles", href: "/ambulances", icon: Ambulance },
   { label: "Telehealth", href: "/consultation", icon: Video },
   { label: "AI Assistant", href: "/chat", icon: Bot },
 ];
