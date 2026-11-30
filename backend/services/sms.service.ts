@@ -1,7 +1,7 @@
 /**
  * SMS Gateway & Phone Verification Service
- * Supports Firebase Phone Authentication (Primary)
- * and optional Indian SMS gateways (MSG91 / Fast2SMS).
+ * Powered by Twilio Verify API (Primary)
+ * Automatically converts 10-digit Indian numbers to E.164 (+91XXXXXXXXXX)
  */
 
 export interface SendSmsResult {
@@ -17,12 +17,12 @@ export interface VerifySmsResult {
 }
 
 /**
- * Format phone number to clean national format and international E.164 format (+91XXXXXXXXXX)
+ * Format phone number to clean national 10-digit format and international E.164 format (+91XXXXXXXXXX)
  */
 export function formatPhoneNumber(phone: string): { cleanPhone: string; internationalPhone: string; e164Phone: string } {
-  let digits = phone.replace(/[^0-9]/g, "");
+  const digits = String(phone || "").replace(/[^0-9]/g, "");
 
-  // Standard 10-digit Indian number without country code
+  // Standard 10-digit Indian number
   if (digits.length === 10) {
     return {
       cleanPhone: digits,
@@ -33,8 +33,9 @@ export function formatPhoneNumber(phone: string): { cleanPhone: string; internat
 
   // Starts with 91 and has 12 digits
   if (digits.length === 12 && digits.startsWith("91")) {
+    const clean = digits.slice(2);
     return {
-      cleanPhone: digits.slice(2),
+      cleanPhone: clean,
       internationalPhone: digits,
       e164Phone: `+${digits}`,
     };
@@ -50,104 +51,135 @@ export function formatPhoneNumber(phone: string): { cleanPhone: string; internat
     };
   }
 
+  // Default fallback: take last 10 digits as Indian number
+  const tenDigits = digits.slice(-10);
   return {
-    cleanPhone: digits,
-    internationalPhone: digits,
-    e164Phone: digits.startsWith("+") ? digits : `+${digits}`,
+    cleanPhone: tenDigits,
+    internationalPhone: `91${tenDigits}`,
+    e164Phone: `+91${tenDigits}`,
   };
 }
 
 /**
- * Dispatches an SMS OTP via configured SMS Gateway
+ * Sends a real SMS OTP using Twilio Verify API
+ */
+export async function sendTwilioVerifyOtp(rawPhone: string): Promise<SendSmsResult> {
+  const { cleanPhone, e164Phone } = formatPhoneNumber(rawPhone);
+
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+  const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+  const twilioVerifyServiceSid = process.env.TWILIO_VERIFY_SERVICE_SID;
+
+  if (!twilioSid || !twilioToken || !twilioVerifyServiceSid) {
+    return {
+      success: false,
+      error: "Twilio Verify is not configured in .env. Please check TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_VERIFY_SERVICE_SID.",
+    };
+  }
+
+  try {
+    const url = `https://verify.twilio.com/v2/Services/${twilioVerifyServiceSid}/Verifications`;
+    const basicAuth = Buffer.from(`${twilioSid}:${twilioToken}`).toString("base64");
+
+    const bodyParams = new URLSearchParams();
+    bodyParams.set("To", e164Phone);
+    bodyParams.set("Channel", "sms");
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: bodyParams.toString(),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || data.status === "failed") {
+      console.error("[Twilio Verify Send Error]", data);
+      return {
+        success: false,
+        error: data.message || `Twilio Verify error code ${data.code || ""}.`,
+      };
+    }
+
+    return {
+      success: true,
+      message: `OTP sent via SMS to ${e164Phone}.`,
+    };
+  } catch (err: any) {
+    console.error("[Twilio Verify Send Exception]", err);
+    return {
+      success: false,
+      error: `Twilio network error: ${err.message}`,
+    };
+  }
+}
+
+/**
+ * Verifies code via Twilio Verify API
+ */
+export async function verifyTwilioCode(rawPhone: string, code: string): Promise<VerifySmsResult> {
+  const { e164Phone } = formatPhoneNumber(rawPhone);
+
+  const twilioSid = process.env.TWILIO_ACCOUNT_SID;
+  const twilioToken = process.env.TWILIO_AUTH_TOKEN;
+  const twilioVerifyServiceSid = process.env.TWILIO_VERIFY_SERVICE_SID;
+
+  if (!twilioSid || !twilioToken || !twilioVerifyServiceSid) {
+    return {
+      success: false,
+      error: "Twilio Verify service is not configured in .env.",
+    };
+  }
+
+  try {
+    const url = `https://verify.twilio.com/v2/Services/${twilioVerifyServiceSid}/VerificationCheck`;
+    const basicAuth = Buffer.from(`${twilioSid}:${twilioToken}`).toString("base64");
+
+    const bodyParams = new URLSearchParams();
+    bodyParams.set("To", e164Phone);
+    bodyParams.set("Code", code.trim());
+
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: bodyParams.toString(),
+    });
+
+    const data = await res.json().catch(() => ({}));
+
+    if (!res.ok || data.status !== "approved") {
+      console.warn("[Twilio Verify Check Result]", data);
+      return {
+        success: false,
+        error: "Invalid or expired OTP code entered. Please check your SMS and try again.",
+      };
+    }
+
+    return {
+      success: true,
+      message: "Mobile number verified successfully via Twilio.",
+    };
+  } catch (err: any) {
+    console.error("[Twilio Verify Check Exception]", err);
+    return {
+      success: false,
+      error: `Twilio verification error: ${err.message}`,
+    };
+  }
+}
+
+/**
+ * Dispatches an SMS OTP (alias using Twilio Verify)
  */
 export async function sendRealSmsOtp(
   rawPhone: string,
-  otpCode: string
+  _otpCode?: string
 ): Promise<SendSmsResult> {
-  const { cleanPhone, internationalPhone } = formatPhoneNumber(rawPhone);
-
-  const msg91AuthKey = process.env.MSG91_AUTH_KEY;
-  const msg91TemplateId = process.env.MSG91_TEMPLATE_ID;
-  const fast2SmsApiKey = process.env.FAST2SMS_API_KEY;
-
-  // 1. MSG91 Official OTP API
-  if (msg91AuthKey) {
-    try {
-      const url = new URL("https://control.msg91.com/api/v5/otp");
-      url.searchParams.set("template_id", msg91TemplateId || "");
-      url.searchParams.set("mobile", internationalPhone);
-      url.searchParams.set("otp", otpCode);
-      url.searchParams.set("otp_expiry", "5");
-
-      const res = await fetch(url.toString(), {
-        method: "POST",
-        headers: {
-          authkey: msg91AuthKey,
-          "Content-Type": "application/json",
-        },
-      });
-
-      const data = await res.json().catch(() => ({}));
-
-      if (!res.ok || data.type === "error") {
-        return {
-          success: false,
-          error: data.message || "MSG91 rejected SMS request.",
-        };
-      }
-
-      return {
-        success: true,
-        message: "SMS sent successfully via MSG91.",
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: `Failed to contact MSG91: ${err.message}`,
-      };
-    }
-  }
-
-  // 2. Fast2SMS Transactional SMS
-  if (fast2SmsApiKey) {
-    try {
-      const res = await fetch("https://www.fast2sms.com/dev/bulkV2", {
-        method: "POST",
-        headers: {
-          authorization: fast2SmsApiKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          variables_values: otpCode,
-          route: "otp",
-          numbers: cleanPhone,
-        }),
-      });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.return === false || data.status_code === 996 || data.status_code === 999) {
-        const errorMsg = Array.isArray(data.message) ? data.message[0] : (data.message || "Fast2SMS rejected SMS request.");
-        return {
-          success: false,
-          error: `Fast2SMS: ${errorMsg}`,
-        };
-      }
-
-      return {
-        success: true,
-        message: "SMS sent successfully via Fast2SMS.",
-      };
-    } catch (err: any) {
-      return {
-        success: false,
-        error: `Fast2SMS network error: ${err.message}`,
-      };
-    }
-  }
-
-  return {
-    success: false,
-    error:
-      "Mobile OTP verification is powered by Firebase Phone Authentication. Please use Firebase Phone Auth on the register page.",
-  };
+  return sendTwilioVerifyOtp(rawPhone);
 }

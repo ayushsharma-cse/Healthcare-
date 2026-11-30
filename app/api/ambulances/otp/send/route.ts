@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { formatPhoneNumber, sendRealSmsOtp } from "@/backend/services/sms.service";
+import { formatPhoneNumber, sendTwilioVerifyOtp } from "@/backend/services/sms.service";
 
 // In-memory store for rate-limiting, resend cooldown, and verification tokens
 interface OtpSession {
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const { cleanPhone } = formatPhoneNumber(String(phone));
+    const { cleanPhone, e164Phone } = formatPhoneNumber(String(phone));
     if (cleanPhone.length < 10) {
       return NextResponse.json(
         { message: "Please enter a valid 10-digit mobile number." },
@@ -80,12 +80,8 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3. Generate cryptographically random 6-digit OTP code
-    const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = now + OTP_EXPIRY_MINUTES * 60 * 1000;
-
-    // 4. Send via Real SMS Gateway
-    const smsResult = await sendRealSmsOtp(cleanPhone, code);
+    // 3. Send via Twilio Verify API
+    const smsResult = await sendTwilioVerifyOtp(cleanPhone);
 
     if (!smsResult.success) {
       return NextResponse.json(
@@ -96,31 +92,20 @@ export async function POST(req: Request) {
       );
     }
 
-    // 5. Save OTP session (code never exposed in response)
+    // 4. Save session tracking
     sessionMap.set(cleanPhone, {
-      code,
-      expiresAt,
+      code: "TWILIO_VERIFY",
+      expiresAt: now + OTP_EXPIRY_MINUTES * 60 * 1000,
       lastSentAt: now,
       attempts: 0,
       requestCountInWindow: requestCount,
       windowStartTime,
     });
 
-    // Try saving in Database if available
-    try {
-      await prisma.driverOTP.upsert({
-        where: { phone: cleanPhone },
-        update: { code, expiresAt: new Date(expiresAt) },
-        create: { phone: cleanPhone, code, expiresAt: new Date(expiresAt) },
-      });
-    } catch (dbErr) {
-      // Prisma offline handled via in-memory session map
-    }
-
-    // 6. Security Requirement: Never return OTP code in response payload
+    // 5. Success response with E.164 phone confirmation
     return NextResponse.json({
       success: true,
-      message: `OTP has been dispatched via SMS to +91 ${cleanPhone.slice(-10)}.`,
+      message: `OTP has been dispatched via SMS to ${e164Phone}.`,
       cooldownSeconds: RESEND_COOLDOWN_SECONDS,
     });
   } catch (error: any) {

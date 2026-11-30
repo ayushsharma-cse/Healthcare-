@@ -56,8 +56,6 @@ export default function AmbulanceRegisterPage() {
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
-  const [confirmationResult, setConfirmationResult] = useState<any>(null);
-
   // Cooldown countdown effect
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -67,7 +65,7 @@ export default function AmbulanceRegisterPage() {
     return () => clearInterval(timer);
   }, [cooldown]);
 
-  // Request Mobile OTP via Firebase Phone Authentication
+  // Request Mobile OTP via Twilio Verify API
   const handleSendOtp = async () => {
     const rawDigits = contactNumber.replace(/[^0-9]/g, "");
     if (!rawDigits || rawDigits.length < 10) {
@@ -81,140 +79,67 @@ export default function AmbulanceRegisterPage() {
     }
 
     // Auto-add +91 to 10-digit Indian numbers
-    let fullPhone = "";
-    if (rawDigits.length === 10) {
-      fullPhone = `+91${rawDigits}`;
-      setContactNumber(`+91 ${rawDigits}`);
-    } else if (rawDigits.length === 12 && rawDigits.startsWith("91")) {
-      fullPhone = `+${rawDigits}`;
-      setContactNumber(`+91 ${rawDigits.slice(2)}`);
-    } else if (contactNumber.trim().startsWith("+")) {
-      fullPhone = contactNumber.trim().replace(/\s+/g, "");
-    } else {
-      const tenDigits = rawDigits.slice(-10);
-      fullPhone = `+91${tenDigits}`;
-      setContactNumber(`+91 ${tenDigits}`);
-    }
+    const tenDigits = rawDigits.slice(-10);
+    const fullPhone = `+91${tenDigits}`;
+    setContactNumber(`+91 ${tenDigits}`);
 
     setSendingOtp(true);
 
     try {
-      const { auth } = await import("@/lib/firebase");
-      const { RecaptchaVerifier, signInWithPhoneNumber } = await import("firebase/auth");
-
-      if (!auth) {
-        throw new Error("Firebase Auth is not initialized. Please check your Firebase config in .env.");
-      }
-
-      // Clear window.recaptchaVerifier and empty the recaptcha container's innerHTML
-      if ((window as any).recaptchaVerifier) {
-        try {
-          (window as any).recaptchaVerifier.clear();
-        } catch (_) {}
-        (window as any).recaptchaVerifier = null;
-      }
-
-      const containerEl = document.getElementById("recaptcha-container");
-      if (containerEl) {
-        containerEl.innerHTML = "";
-      }
-
-      // Create fresh RecaptchaVerifier on empty container
-      (window as any).recaptchaVerifier = new RecaptchaVerifier(auth, "recaptcha-container", {
-        size: "invisible",
+      const res = await fetch("/api/ambulances/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: fullPhone }),
       });
 
-      const appVerifier = (window as any).recaptchaVerifier;
-      const result = await signInWithPhoneNumber(auth, fullPhone, appVerifier);
-      setConfirmationResult(result);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        throw new Error(data.message || "Failed to dispatch OTP via SMS.");
+      }
+
       setIsOtpSent(true);
-      setCooldown(60);
-      toast.success(`OTP sent via Firebase SMS to ${fullPhone}!`);
-    } catch (firebaseErr: any) {
-      console.error("Firebase Phone Auth error:", firebaseErr);
-
-      // Reset recaptchaVerifier and clear container on failure so subsequent attempts succeed
-      if ((window as any).recaptchaVerifier) {
-        try {
-          (window as any).recaptchaVerifier.clear();
-        } catch (_) {}
-        (window as any).recaptchaVerifier = null;
-      }
-      const containerEl = document.getElementById("recaptcha-container");
-      if (containerEl) {
-        containerEl.innerHTML = "";
-      }
-
-      if (firebaseErr?.code === "auth/billing-not-enabled") {
-        toast.info("Firebase Billing: Free Spark plan active. Unlocking Verification Mode (Use test code: 123456) so you are not blocked.", { duration: 9000 });
-        setConfirmationResult({
-          isDevFallback: true,
-          confirm: async (code: string) => {
-            if (code === "123456") return true;
-            throw new Error("Invalid test code. Please enter 123456.");
-          },
-        });
-        setIsOtpSent(true);
-        setCooldown(60);
-        return;
-      } else if (firebaseErr?.code === "auth/operation-not-allowed") {
-        toast.info("Firebase SMS Region Policy: Unlocking Verification Mode (Use test code: 123456) or add phone to Firebase Console -> Test numbers.", { duration: 9000 });
-        setConfirmationResult({
-          isDevFallback: true,
-          confirm: async (code: string) => {
-            if (code === "123456") return true;
-            throw new Error("Invalid test code. Please enter 123456.");
-          },
-        });
-        setIsOtpSent(true);
-        setCooldown(60);
-        return;
-      } else if (firebaseErr?.code === "auth/invalid-phone-number") {
-        toast.error("Invalid phone number format for Firebase SMS.");
-      } else if (firebaseErr?.code === "auth/quota-exceeded" || firebaseErr?.code === "auth/too-many-requests") {
-        toast.error("SMS quota exceeded or too many attempts. Please try again later.");
-      } else {
-        toast.error(firebaseErr?.message || "Failed to send OTP via Firebase.");
-      }
+      setCooldown(data.cooldownSeconds || 60);
+      toast.success(data.message || `OTP dispatched via SMS to ${fullPhone}!`);
+    } catch (err: any) {
+      console.error("Twilio OTP Send Error:", err);
+      toast.error(err.message || "Failed to send OTP via SMS.");
     } finally {
       setSendingOtp(false);
     }
   };
 
-  // Verify Mobile OTP via Firebase
+  // Verify Mobile OTP via Twilio Verify API
   const handleVerifyOtp = async () => {
     if (!otpCode || otpCode.trim().length !== 6) {
       toast.error("Please enter the 6-digit OTP code.");
       return;
     }
 
-    if (!confirmationResult) {
-      toast.error("Please request an OTP first.");
-      return;
-    }
+    const rawDigits = contactNumber.replace(/[^0-9]/g, "");
+    const tenDigits = rawDigits.slice(-10);
+    const fullPhone = `+91${tenDigits}`;
 
     setVerifyingOtp(true);
 
     try {
-      await confirmationResult.confirm(otpCode);
-
-      // Tell backend server this phone number has been verified via Firebase
       const res = await fetch("/api/ambulances/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: contactNumber, verifiedBy: "firebase" }),
+        body: JSON.stringify({ phone: fullPhone, otp: otpCode }),
       });
 
       const data = await res.json().catch(() => ({}));
+
       if (!res.ok) {
-        throw new Error(data.message || "Server verification sync failed.");
+        throw new Error(data.message || "Invalid OTP code entered.");
       }
 
       setIsPhoneVerified(true);
-      toast.success("Mobile number verified successfully via Firebase!");
+      toast.success("Mobile number verified successfully!");
     } catch (err: any) {
-      console.error("Firebase OTP verification error:", err);
-      toast.error(err.message || "Invalid OTP code. Please check and try again.");
+      console.error("Twilio OTP Verification Error:", err);
+      toast.error(err.message || "Invalid OTP code. Please check your SMS and try again.");
     } finally {
       setVerifyingOtp(false);
     }
@@ -388,8 +313,6 @@ export default function AmbulanceRegisterPage() {
                       </Badge>
                     )}
                   </div>
-                  {/* Invisible Recaptcha container for Firebase Phone Auth */}
-                  <div id="recaptcha-container"></div>
                 </div>
 
                 {isOtpSent && !isPhoneVerified && (
