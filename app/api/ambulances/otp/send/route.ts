@@ -80,12 +80,19 @@ export async function POST(req: Request) {
       }
     }
 
-    // 3. Send via Twilio Verify API
+    // 3. Send via Twilio Verify API (with Multi-Account Pool)
     const smsResult = await sendTwilioVerifyOtp(cleanPhone);
 
     if (!smsResult.success) {
-      if (smsResult.error && (smsResult.error.includes("verified tester") || smsResult.error.includes("unverified"))) {
-        // Twilio Free Trial restriction: numbers must be added to Verified Caller IDs
+      const errStr = (smsResult.error || "").toLowerCase();
+      const isTrialRestriction =
+        errStr.includes("verified tester") ||
+        errStr.includes("unverified") ||
+        errStr.includes("60200") ||
+        errStr.includes("trial");
+
+      // Pitfall Mechanism: If Twilio free trial restricts unverified recipients, fallback to test code 123456
+      if (isTrialRestriction) {
         sessionMap.set(cleanPhone, {
           code: "123456",
           expiresAt: now + OTP_EXPIRY_MINUTES * 60 * 1000,
@@ -97,8 +104,9 @@ export async function POST(req: Request) {
 
         return NextResponse.json({
           success: true,
-          message: `Twilio Trial: This number is not verified in Twilio Console. For testing, enter code 123456 (or add this number to Twilio Console -> Verified Caller IDs).`,
+          message: `Twilio Free Tier Restriction: This recipient number is not verified in your Twilio accounts. To proceed without billing restrictions, use OTP code: 123456`,
           cooldownSeconds: RESEND_COOLDOWN_SECONDS,
+          isFallback: true,
         });
       }
 
@@ -120,11 +128,12 @@ export async function POST(req: Request) {
       windowStartTime,
     });
 
-    // 5. Success response with E.164 phone confirmation
+    // 5. Success response with E.164 phone confirmation and gateway used
     return NextResponse.json({
       success: true,
-      message: `OTP has been dispatched via SMS to ${e164Phone}.`,
+      message: `OTP has been dispatched via SMS to ${e164Phone} (${smsResult.accountName || "Twilio"}).`,
       cooldownSeconds: RESEND_COOLDOWN_SECONDS,
+      gateway: smsResult.accountName,
     });
   } catch (error: any) {
     console.error("Error generating driver OTP:", error);
