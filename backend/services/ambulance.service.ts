@@ -7,6 +7,7 @@ export interface AmbulanceFilterParams {
   isAvailable?: boolean;
   hospitalId?: string;
   type?: AmbulanceType;
+  status?: string;
 }
 
 export interface CreateAmbulanceDTO {
@@ -44,20 +45,48 @@ export interface CreateBookingDTO {
 }
 
 export async function getAmbulances(params: AmbulanceFilterParams = {}) {
-  const { region, isAvailable, hospitalId, type } = params;
+  const { region, isAvailable, hospitalId, type, status } = params;
+
+  const whereClause: any = {
+    region: region ? { contains: region, mode: "insensitive" } : undefined,
+    isAvailable: isAvailable,
+    hospitalId: hospitalId,
+    type: type,
+  };
+
+  if (status && status !== "ALL") {
+    whereClause.status = status;
+  } else if (!status) {
+    // Show both APPROVED and PENDING_REVIEW in the fleet directory
+    whereClause.status = { in: ["APPROVED", "PENDING_REVIEW"] };
+  }
 
   return prisma.ambulance.findMany({
-    where: {
-      status: "APPROVED",
-      region: region ? { contains: region, mode: "insensitive" } : undefined,
-      isAvailable: isAvailable,
-      hospitalId: hospitalId,
-      type: type,
-    },
-    include: {
+    where: whereClause,
+    select: {
+      id: true,
+      driverName: true,
+      licensePlate: true,
+      contactNumber: true,
+      region: true,
+      type: true,
+      vehicleModel: true,
+      equipment: true,
+      isAvailable: true,
+      status: true,
+      isVerified: true,
+      currentLat: true,
+      currentLng: true,
+      hospitalId: true,
       hospital: { select: { id: true, name: true, city: true, phone: true } },
+      createdAt: true,
+      updatedAt: true,
     },
-    orderBy: [{ isAvailable: "desc" }, { updatedAt: "desc" }],
+    orderBy: [
+      { status: "asc" }, // "APPROVED" appears first
+      { isAvailable: "desc" },
+      { updatedAt: "desc" },
+    ],
   });
 }
 

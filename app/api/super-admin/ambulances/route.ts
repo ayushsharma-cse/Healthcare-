@@ -4,10 +4,35 @@ import prisma from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-// 📦 GET — Fetch ambulances (pending or all)
+// 📦 GET — Fetch ambulances (pending or all) or single document on demand
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
+    const docId = searchParams.get("docId");
+    const docType = searchParams.get("docType"); // "dl", "rc", "photo"
+
+    // ⚡ On-demand document preview fetch (avoids sending 10MB in list API)
+    if (docId && docType) {
+      const amb = await prisma.ambulance.findUnique({
+        where: { id: docId },
+        select: {
+          drivingLicenseUrl: docType === "dl",
+          rcDocumentUrl: docType === "rc",
+          vehiclePhotoUrl: docType === "photo",
+          driverName: true,
+          licensePlate: true,
+        },
+      });
+      if (!amb) return NextResponse.json({ message: "Document not found" }, { status: 404 });
+      const url =
+        docType === "dl"
+          ? amb.drivingLicenseUrl
+          : docType === "rc"
+          ? amb.rcDocumentUrl
+          : amb.vehiclePhotoUrl;
+      return NextResponse.json({ url, driverName: amb.driverName, licensePlate: amb.licensePlate });
+    }
+
     const filter = searchParams.get("filter"); // "pending", "all", "approved"
 
     const whereClause: any = {};
@@ -19,15 +44,62 @@ export async function GET(req: Request) {
       whereClause.status = "PENDING_REVIEW";
     }
 
+    // ⚡ Lean list query (excludes megabyte document strings from list response)
     const ambulances = await prisma.ambulance.findMany({
       where: whereClause,
-      include: {
+      select: {
+        id: true,
+        driverName: true,
+        licensePlate: true,
+        contactNumber: true,
+        region: true,
+        type: true,
+        vehicleModel: true,
+        equipment: true,
+        drivingLicenseNumber: true,
+        isVerified: true,
+        verifiedAt: true,
+        status: true,
+        rejectionReason: true,
+        createdAt: true,
+        updatedAt: true,
         hospital: { select: { id: true, name: true, city: true } },
       },
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json(ambulances);
+    // Fast document presence check without transferring payload
+    const docMeta = (await prisma.ambulance.aggregateRaw({
+      pipeline: [
+        {
+          $project: {
+            id: { $toString: "$_id" },
+            hasDL: { $gt: [{ $strLenCP: { $ifNull: ["$drivingLicenseUrl", ""] } }, 0] },
+            hasRC: { $gt: [{ $strLenCP: { $ifNull: ["$rcDocumentUrl", ""] } }, 0] },
+            hasPhoto: { $gt: [{ $strLenCP: { $ifNull: ["$vehiclePhotoUrl", ""] } }, 0] },
+          },
+        },
+      ],
+    })) as unknown as any[];
+
+    const docMap = new Map<string, any>();
+    if (Array.isArray(docMeta)) {
+      for (const m of docMeta) {
+        if (m.id) docMap.set(m.id, m);
+      }
+    }
+
+    const payload = ambulances.map((a) => {
+      const meta = docMap.get(a.id) || {};
+      return {
+        ...a,
+        hasDrivingLicense: !!meta.hasDL,
+        hasRcDocument: !!meta.hasRC,
+        hasVehiclePhoto: !!meta.hasPhoto,
+      };
+    });
+
+    return NextResponse.json(payload);
   } catch (error) {
     console.error("🚨 Error fetching ambulances:", error);
     return NextResponse.json(

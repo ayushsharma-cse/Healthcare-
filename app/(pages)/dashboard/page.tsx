@@ -50,6 +50,11 @@ interface AppointmentItem {
     name: string;
     price: number;
   };
+  prescription?: {
+    id: string;
+    createdAt: string;
+    notes?: string;
+  } | null;
 }
 
 export default function PatientDashboardPage() {
@@ -374,6 +379,20 @@ export default function PatientDashboardPage() {
                           </Button>
                         </Link>
                       )}
+
+                      {/* Digital Prescription Download Button */}
+                      {(apt.prescription || apt.status === "COMPLETED") && (
+                        <Link href={`/prescriptions/${apt.prescription?.id || apt.id}`}>
+                          <Button
+                            size="sm"
+                            className="text-xs font-bold rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1 shadow-sm"
+                          >
+                            <FileText className="h-3.5 w-3.5" />
+                            E-Prescription
+                          </Button>
+                        </Link>
+                      )}
+
                       <Link href={`/appointments/confirmation/${apt.id}`}>
                         <Button
                           variant="outline"

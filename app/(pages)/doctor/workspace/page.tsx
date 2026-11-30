@@ -334,6 +334,15 @@ export default function DoctorWorkspace() {
                                                     Prescription Sent
                                                 </div>
                                             </div>
+                                            <a
+                                                href={`/prescriptions/${apt.id}`}
+                                                target="_blank"
+                                                rel="noreferrer"
+                                                className="inline-flex items-center gap-1 text-xs font-bold text-blue-600 hover:text-blue-700 bg-blue-50 border border-blue-200 px-3 py-1.5 rounded-lg transition-colors"
+                                            >
+                                                <FileText className="w-3.5 h-3.5" />
+                                                View E-Rx
+                                            </a>
                                         </div>
                                     ))}
                                 </div>

@@ -62,7 +62,8 @@ export default function AmbulanceBookingHub() {
 
   // Directory State
   const [regionFilter, setRegionFilter] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<"ALL" | "APPROVED" | "PENDING_REVIEW">("ALL");
+  const [availableOnly, setAvailableOnly] = useState(false);
   const [dirList, setDirList] = useState<any[]>([]);
   const [dirLoading, setDirLoading] = useState(false);
 
@@ -121,12 +122,19 @@ export default function AmbulanceBookingHub() {
   }, []);
 
   // Fetch Directory Data
-  const fetchDirectory = async () => {
+  const fetchDirectory = async (overrideStatus?: string, overrideAvailable?: boolean) => {
     setDirLoading(true);
     try {
       const params = new URLSearchParams();
       if (regionFilter.trim()) params.set("region", regionFilter.trim());
-      if (availableOnly) params.set("available", "true");
+      
+      const isAvail = overrideAvailable !== undefined ? overrideAvailable : availableOnly;
+      if (isAvail) params.set("available", "true");
+
+      const currStatus = overrideStatus !== undefined ? overrideStatus : statusFilter;
+      if (currStatus && currStatus !== "ALL") {
+        params.set("status", currStatus);
+      }
 
       const res = await fetch(`/api/ambulances?${params.toString()}`);
       const data = await res.json();
@@ -571,32 +579,86 @@ export default function AmbulanceBookingHub() {
             className="space-y-6"
           >
             {/* Filter Bar */}
-            <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-4 sm:p-6 flex flex-col sm:flex-row gap-3 items-center justify-between">
-              <div className="flex-1 w-full sm:w-auto flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-full px-4 py-2">
-                <Search className="w-4 h-4 text-slate-400" />
-                <input
-                  className="bg-transparent border-none outline-none text-xs sm:text-sm w-full"
-                  placeholder="Search by city or district (e.g. Dehradun, Haridwar)..."
-                  value={regionFilter}
-                  onChange={(e) => setRegionFilter(e.target.value)}
-                />
-              </div>
-              <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
-                <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+            <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+                <div className="flex-1 w-full sm:w-auto flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-full px-4 py-2">
+                  <Search className="w-4 h-4 text-slate-400" />
                   <input
-                    type="checkbox"
-                    checked={availableOnly}
-                    onChange={(e) => setAvailableOnly(e.target.checked)}
-                    className="rounded text-emerald-600 focus:ring-emerald-500"
+                    className="bg-transparent border-none outline-none text-xs sm:text-sm w-full"
+                    placeholder="Search by city or district (e.g. Dehradun, Haridwar)..."
+                    value={regionFilter}
+                    onChange={(e) => setRegionFilter(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && fetchDirectory()}
                   />
-                  Available Only
-                </label>
-                <Button
-                  onClick={fetchDirectory}
-                  className="rounded-full bg-slate-900 hover:bg-slate-800 text-xs px-5"
+                </div>
+                <div className="flex items-center gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={availableOnly}
+                      onChange={(e) => {
+                        const val = e.target.checked;
+                        setAvailableOnly(val);
+                        fetchDirectory(statusFilter, val);
+                      }}
+                      className="rounded text-emerald-600 focus:ring-emerald-500"
+                    />
+                    Available Only
+                  </label>
+                  <Button
+                    onClick={() => fetchDirectory()}
+                    className="rounded-full bg-slate-900 hover:bg-slate-800 text-xs px-5"
+                  >
+                    Filter
+                  </Button>
+                </div>
+              </div>
+
+              {/* Status Filter Buttons */}
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+                <span className="text-xs font-medium text-slate-500 mr-1">Status:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("ALL");
+                    fetchDirectory("ALL");
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                    statusFilter === "ALL"
+                      ? "bg-slate-900 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
                 >
-                  Filter
-                </Button>
+                  All Fleet ({dirList.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("APPROVED");
+                    fetchDirectory("APPROVED");
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                    statusFilter === "APPROVED"
+                      ? "bg-emerald-600 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Verified & Active
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStatusFilter("PENDING_REVIEW");
+                    fetchDirectory("PENDING_REVIEW");
+                  }}
+                  className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                    statusFilter === "PENDING_REVIEW"
+                      ? "bg-amber-600 text-white shadow-sm"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                  }`}
+                >
+                  Under Verification
+                </button>
               </div>
             </div>
 
@@ -608,7 +670,7 @@ export default function AmbulanceBookingHub() {
               </div>
             ) : dirList.length === 0 ? (
               <div className="text-center py-12 bg-white rounded-3xl border border-slate-200 text-slate-500 text-sm">
-                No ambulances registered yet in this region. You can register your vehicle below!
+                No ambulances registered yet matching your criteria. You can register your vehicle below!
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -618,31 +680,71 @@ export default function AmbulanceBookingHub() {
                     className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col justify-between gap-3 hover:border-emerald-300 transition-all"
                   >
                     <div>
-                      <div className="flex items-center justify-between mb-1">
+                      <div className="flex items-center justify-between mb-2">
                         <span className="font-bold text-slate-900 text-base">{amb.driverName}</span>
-                        <span
-                          className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
-                            amb.isAvailable
-                              ? "bg-emerald-100 text-emerald-700"
-                              : "bg-slate-100 text-slate-600"
-                          }`}
-                        >
-                          {amb.isAvailable ? "Available" : "On Trip"}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {amb.status === "APPROVED" ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-emerald-100 text-emerald-700">
+                              <CheckCircle2 className="w-3 h-3" /> Verified
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-full font-bold uppercase bg-amber-100 text-amber-800">
+                              <Clock className="w-3 h-3" /> Under Review
+                            </span>
+                          )}
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase ${
+                              amb.isAvailable
+                                ? "bg-blue-100 text-blue-700"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {amb.isAvailable ? "Available" : "On Trip"}
+                          </span>
+                        </div>
                       </div>
-                      <div className="text-xs text-slate-500 space-y-0.5">
+
+                      <div className="text-xs text-slate-500 space-y-1">
                         <p>
                           <span className="font-medium text-slate-700">Vehicle:</span>{" "}
-                          {amb.licensePlate} ({amb.vehicleModel || "Ambulance"})
+                          <span className="font-mono font-semibold text-slate-800">{amb.licensePlate}</span>{" "}
+                          ({amb.vehicleModel || "Ambulance"})
                         </p>
                         <p>
                           <span className="font-medium text-slate-700">Region:</span> {amb.region}
                         </p>
+                        {amb.type && (
+                          <p>
+                            <span className="font-medium text-slate-700">Type:</span>{" "}
+                            {amb.type.replace(/_/g, " ")}
+                          </p>
+                        )}
                         {amb.hospital?.name && (
                           <p>
                             <span className="font-medium text-slate-700">Hospital:</span>{" "}
                             {amb.hospital.name}
                           </p>
+                        )}
+
+                        {Array.isArray(amb.equipment) && amb.equipment.length > 0 && (
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {amb.equipment.slice(0, 3).map((eq: string, idx: number) => (
+                              <span key={idx} className="text-[10px] px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md">
+                                {eq}
+                              </span>
+                            ))}
+                            {amb.equipment.length > 3 && (
+                              <span className="text-[10px] px-1.5 py-0.5 bg-slate-100 text-slate-500 rounded-md">
+                                +{amb.equipment.length - 3} more
+                              </span>
+                            )}
+                          </div>
+                        )}
+
+                        {amb.status === "PENDING_REVIEW" && (
+                          <div className="mt-2 text-[11px] bg-amber-50 text-amber-800 p-2 rounded-xl border border-amber-200/60">
+                            Awaiting Super Admin document verification before 1-Click SOS emergency auto-dispatch.
+                          </div>
                         )}
                       </div>
                     </div>
