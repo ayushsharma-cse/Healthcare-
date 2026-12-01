@@ -281,6 +281,7 @@ function ChatAssistantInner() {
   const [chatSessions, setChatSessions] = useState<ChatSessionListItem[]>([]);
   const [sessionsLoading, setSessionsLoading] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [triageExpanded, setTriageExpanded] = useState(false);
   const [checkedSteps, setCheckedSteps] = useState<Record<string, boolean>>({});
 
   // Voice states
@@ -315,6 +316,9 @@ function ChatAssistantInner() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const autoExplainedRef = useRef(false);
+  const ttsAudioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
+  const ttsCacheRef = useRef<Map<string, string>>(new Map());
 
   const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
   const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
@@ -368,6 +372,15 @@ function ChatAssistantInner() {
   };
 
   const stopSpeaking = () => {
+    if (ttsAbortRef.current) {
+      ttsAbortRef.current.abort();
+      ttsAbortRef.current = null;
+    }
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause();
+      ttsAudioRef.current.currentTime = 0;
+      ttsAudioRef.current = null;
+    }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
@@ -478,6 +491,13 @@ function ChatAssistantInner() {
     return () => {
       if (recordingTimerRef.current) clearInterval(recordingTimerRef.current);
       mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      ttsAbortRef.current?.abort();
+      if (ttsAudioRef.current) {
+        ttsAudioRef.current.pause();
+        ttsAudioRef.current = null;
+      }
+      ttsCacheRef.current.forEach((url) => URL.revokeObjectURL(url));
+      ttsCacheRef.current.clear();
       if (typeof window !== "undefined" && "speechSynthesis" in window) {
         if (handleVoicesChanged) {
           window.speechSynthesis.removeEventListener?.("voiceschanged", handleVoicesChanged);
@@ -497,8 +517,68 @@ function ChatAssistantInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRxParam]);
 
-  const speak = (text: string, msgId?: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const speakWithBrowserFallback = (cleaned: string, activeId: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setSpeakingMsgId(null);
+      return;
+    }
+    const targetLang = language === "en" ? "en-IN" : "hi-IN";
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(language === "en" ? "en" : "hi"));
+
+    const chunks = cleaned
+      .split(/(?<=[।.!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const parts = chunks.length > 0 ? chunks : [cleaned];
+
+    let index = 0;
+    const speakNext = () => {
+      if (index >= parts.length) {
+        setSpeakingMsgId(null);
+        return;
+      }
+      const utterance = new SpeechSynthesisUtterance(parts[index]);
+      utterance.lang = targetLang;
+      utterance.rate = 0.96;
+      utterance.pitch = 1;
+      if (preferredVoice) utterance.voice = preferredVoice;
+      utterance.onend = () => {
+        index += 1;
+        speakNext();
+      };
+      utterance.onerror = () => setSpeakingMsgId(null);
+      window.speechSynthesis.speak(utterance);
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      }
+    };
+
+    speakNext();
+  };
+
+  const playAudioUrl = async (audioUrl: string, activeId: string, fallbackText: string) => {
+    try {
+      const audio = new Audio(audioUrl);
+      ttsAudioRef.current = audio;
+      audio.onended = () => {
+        if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+        setSpeakingMsgId(null);
+      };
+      audio.onerror = () => {
+        if (ttsAudioRef.current === audio) ttsAudioRef.current = null;
+        speakWithBrowserFallback(fallbackText, activeId);
+      };
+      await audio.play();
+    } catch {
+      speakWithBrowserFallback(fallbackText, activeId);
+    }
+  };
+
+  const speak = async (text: string, msgId?: string) => {
+    if (typeof window === "undefined") return;
     const cleaned = cleanTextForSpeech(text);
     if (!cleaned) return;
 
@@ -508,30 +588,43 @@ function ChatAssistantInner() {
     }
 
     stopSpeaking();
-    const utterance = new SpeechSynthesisUtterance(cleaned);
-    const targetLang = language === "en" ? "en-IN" : "hi-IN";
-    utterance.lang = targetLang;
-    utterance.rate = 0.96;
-    utterance.pitch = 1;
-
-    const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(language === "en" ? "en" : "hi"));
-
-    if (preferredVoice) {
-      utterance.voice = preferredVoice;
-    }
-
     const activeId = msgId || "auto";
     setSpeakingMsgId(activeId);
-    utterance.onstart = () => setSpeakingMsgId(activeId);
-    utterance.onend = () => setSpeakingMsgId(null);
-    utterance.onerror = () => setSpeakingMsgId(null);
 
-    window.speechSynthesis.speak(utterance);
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
+    const cacheKey = `${activeId}:${language}:${cleaned.slice(0, 60)}`;
+    const cachedUrl = ttsCacheRef.current.get(cacheKey);
+    if (cachedUrl) {
+      await playAudioUrl(cachedUrl, activeId, cleaned);
+      return;
+    }
+
+    const controller = new AbortController();
+    ttsAbortRef.current = controller;
+
+    try {
+      const res = await fetch("/api/chat/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: cleaned, language }),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        throw new Error(`TTS HTTP ${res.status}`);
+      }
+
+      const blob = await res.blob();
+      if (controller.signal.aborted) return;
+
+      const blobUrl = URL.createObjectURL(blob);
+      ttsCacheRef.current.set(cacheKey, blobUrl);
+      await playAudioUrl(blobUrl, activeId, cleaned);
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        setSpeakingMsgId(null);
+        return;
+      }
+      speakWithBrowserFallback(cleaned, activeId);
     }
   };
 
@@ -1021,62 +1114,74 @@ function ChatAssistantInner() {
   };
 
   return (
-    <section className="min-h-screen bg-gradient-to-b from-emerald-50 via-white to-teal-50/40 py-4 sm:py-8 px-2 sm:px-6 flex flex-col items-center">
+    <section className="min-h-screen bg-gradient-to-br from-slate-100 via-emerald-50/40 to-teal-50/50 py-3 sm:py-6 px-2 sm:px-5 flex flex-col items-center">
       <motion.div
-        initial={{ opacity: 0, y: 18 }}
+        initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.45 }}
-        className="w-full max-w-6xl bg-white rounded-3xl shadow-xl border border-emerald-100 overflow-hidden flex h-[86vh] min-h-[580px] relative"
+        transition={{ duration: 0.35 }}
+        className="w-full max-w-7xl bg-white rounded-3xl shadow-2xl ring-1 ring-emerald-950/10 overflow-hidden flex h-[calc(100vh-2.5rem)] min-h-[600px] relative"
       >
         {/* Mobile Sidebar Backdrop */}
         {sidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/40 z-20 lg:hidden"
+            className="fixed inset-0 bg-slate-900/40 backdrop-blur-xs z-20 lg:hidden"
           />
         )}
 
         {/* Chat History Sidebar */}
         <aside
-          className={`fixed lg:static inset-y-0 left-0 z-30 w-72 bg-slate-50 border-r border-slate-200 flex flex-col transition-transform duration-200 ${
+          className={`fixed lg:static inset-y-0 left-0 z-30 w-72 bg-slate-50/90 border-r border-slate-200/80 flex flex-col transition-transform duration-200 ${
             sidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
           }`}
         >
-          <div className="p-3.5 border-b border-slate-200 flex items-center justify-between gap-2 bg-white">
+          <div className="p-4 border-b border-slate-200/80 bg-white space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center">
+                  <Bot className="h-4 w-4" />
+                </div>
+                <span className="text-sm font-bold text-slate-900">Sanjeevani AI</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(false)}
+                className="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"
+                aria-label="Close sidebar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
             <Button
               type="button"
               onClick={handleNewChat}
-              className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold h-9 gap-1.5"
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold h-10 gap-1.5 shadow-sm"
             >
               <Plus className="h-4 w-4" />
               New Chat
             </Button>
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(false)}
-              className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100"
-              aria-label="Close sidebar"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
 
-          <div className="px-3.5 py-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">
-            Saved Chats ({chatSessions.length})
+          <div className="px-4 pt-3 pb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            <span>Saved Chats</span>
+            <span className="px-1.5 py-0.5 rounded-md bg-slate-200/70 text-slate-600">
+              {chatSessions.length}
+            </span>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-2.5 pb-3 space-y-1.5">
+          <div className="flex-1 overflow-y-auto px-3 pb-4 space-y-1.5">
             {sessionsLoading && chatSessions.length === 0 ? (
               <div className="flex items-center gap-2 text-xs text-slate-500 p-3">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />
                 Loading chats...
               </div>
             ) : chatSessions.length === 0 ? (
-              <div className="text-xs text-slate-500 p-3 text-center space-y-1">
+              <div className="text-xs text-slate-500 p-4 mt-4 rounded-2xl bg-white border border-dashed border-slate-200 text-center space-y-1.5">
                 <MessageSquare className="h-6 w-6 text-slate-300 mx-auto" />
-                <p>No saved chats yet.</p>
-                <p className="text-[11px] text-slate-400">
-                  Start typing or speaking to save your conversation automatically.
+                <p className="font-semibold text-slate-600">No saved chats yet</p>
+                <p className="text-[11px] text-slate-400 leading-relaxed">
+                  Type, speak, or upload a photo to start your first saved consultation.
                 </p>
               </div>
             ) : (
@@ -1091,10 +1196,10 @@ function ChatAssistantInner() {
                     onKeyDown={(e) => {
                       if (e.key === "Enter") loadChatSession(item.id);
                     }}
-                    className={`group w-full text-left p-2.5 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2 ${
+                    className={`group w-full text-left px-3 py-2.5 rounded-xl border transition cursor-pointer flex items-start justify-between gap-2 ${
                       isActive
-                        ? "bg-emerald-50 border-emerald-300 shadow-xs"
-                        : "bg-white border-slate-200/70 hover:border-emerald-200 hover:bg-emerald-50/40"
+                        ? "bg-white border-emerald-300 border-l-4 border-l-emerald-600 shadow-sm"
+                        : "bg-white/70 border-slate-200/70 hover:bg-white hover:border-emerald-200"
                     }`}
                   >
                     <div className="min-w-0 flex-1 space-y-1">
@@ -1105,7 +1210,7 @@ function ChatAssistantInner() {
                         <span className="truncate">{item.title}</span>
                       </p>
                       <div className="flex items-center gap-1.5 text-[10px] text-slate-500">
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 font-medium uppercase">
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 font-semibold uppercase">
                           {item.language}
                         </span>
                         <span>
@@ -1135,122 +1240,163 @@ function ChatAssistantInner() {
         </aside>
 
         {/* Main Chat Column */}
-        <div className="flex-1 flex flex-col min-w-0">
-        {/* Header */}
-        <div className="bg-gradient-to-r from-emerald-700 to-teal-700 text-white px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-2.5 sm:gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden p-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20"
-              aria-label="Open chat history"
-              title="Saved Chats & New Chat"
-            >
-              <PanelLeft className="h-5 w-5" />
-            </button>
-            <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
-              <Bot className="h-5 w-5 text-emerald-100" />
-            </div>
-            <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold tracking-tight flex items-center gap-2 truncate">
-                {copy.title}
-                <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-emerald-500/30 border border-white/25 shrink-0">
-                  Voice + AI
-                </span>
-              </h1>
-              <p className="text-[11px] text-emerald-100/90 truncate">{copy.subtitle}</p>
-            </div>
-          </div>
-
-          {/* Header Actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1.5 bg-white/15 rounded-full px-3 py-1.5 border border-white/20">
-              <Globe className="h-4 w-4 text-emerald-100" />
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
-                aria-label="Select Assistant Language"
-                className="bg-transparent text-xs sm:text-sm font-semibold text-white outline-none cursor-pointer [&>option]:text-slate-900"
-              >
-                <option value="kumaoni">कुमाऊँनी (Kumaoni)</option>
-                <option value="garhwali">गढ़वाली (Garhwali)</option>
-                <option value="hi">हिन्दी (Hindi)</option>
-                <option value="en">English</option>
-              </select>
-            </div>
-
-            <button
-              type="button"
-              onClick={openPrescriptionPanel}
-              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-full border transition ${
-                rxPanelOpen
-                  ? "bg-white text-emerald-800 border-white"
-                  : "bg-white/15 hover:bg-white/25 text-white border-white/20"
-              }`}
-            >
-              <Pill className="h-3.5 w-3.5" />
-              <span>{copy.rxButton}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => sendTextMessage(copy.chips.find((c) => c.isHospital)?.prompt || "Nearest hospital")}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/20 px-3 py-1.5 rounded-full transition"
-            >
-              <MapPin className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">{copy.hospitalButton}</span>
-            </button>
-
-            {speakingMsgId && (
+        <div className="flex-1 flex flex-col min-w-0 bg-white">
+          {/* Clean Single-Row Top Header */}
+          <header className="bg-gradient-to-r from-emerald-700 via-emerald-700 to-teal-700 text-white px-4 sm:px-6 py-3 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={stopSpeaking}
-                className="inline-flex items-center gap-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-full shadow animate-pulse"
+                onClick={() => setSidebarOpen(true)}
+                className="lg:hidden p-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 shrink-0"
+                aria-label="Open chat history"
               >
-                <VolumeX className="h-3.5 w-3.5" />
-                Stop Speaking
+                <PanelLeft className="h-4 w-4" />
               </button>
-            )}
+              <div className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0">
+                <Bot className="h-5 w-5 text-emerald-100" />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <h1 className="text-sm sm:text-base font-bold tracking-tight truncate">
+                    {copy.title}
+                  </h1>
+                  <span className="hidden sm:inline-flex text-[10px] font-semibold uppercase px-2 py-0.5 rounded-full bg-white/15 border border-white/20 shrink-0">
+                    Voice + Vision
+                  </span>
+                </div>
+              </div>
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                const next = !autoSpeak;
-                setAutoSpeak(next);
-                if (!next) stopSpeaking();
-              }}
-              title={autoSpeak ? "Auto voice read-aloud ON (click to mute)" : "Auto voice read-aloud OFF (click to enable)"}
-              className="inline-flex items-center gap-1 text-xs font-medium bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1.5 rounded-full transition"
-            >
-              {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              {/* Language Switcher */}
+              <div className="flex items-center gap-1.5 bg-white/15 hover:bg-white/20 rounded-full px-3 py-1.5 border border-white/20 transition">
+                <Globe className="h-3.5 w-3.5 text-emerald-100 shrink-0" />
+                <select
+                  value={language}
+                  onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
+                  aria-label="Select Assistant Language"
+                  className="bg-transparent text-xs font-semibold text-white outline-none cursor-pointer [&>option]:text-slate-900"
+                >
+                  <option value="kumaoni">कुमाऊँनी (Kumaoni)</option>
+                  <option value="garhwali">गढ़वाली (Garhwali)</option>
+                  <option value="hi">हिन्दी (Hindi)</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
 
-            <button
-              type="button"
-              onClick={handleNewChat}
-              title="Start a new chat"
-              className="inline-flex items-center gap-1 text-xs font-semibold bg-white/15 hover:bg-white/25 border border-white/20 px-2.5 py-1.5 rounded-full transition"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">New Chat</span>
-            </button>
+              {speakingMsgId && (
+                <button
+                  type="button"
+                  onClick={stopSpeaking}
+                  className="inline-flex items-center gap-1 text-xs font-bold bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-full shadow animate-pulse"
+                >
+                  <VolumeX className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Stop</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = !autoSpeak;
+                  setAutoSpeak(next);
+                  if (!next) stopSpeaking();
+                }}
+                title={autoSpeak ? "Auto voice read-aloud ON" : "Auto voice read-aloud OFF"}
+                className="inline-flex items-center gap-1 text-xs font-medium bg-white/15 hover:bg-white/25 border border-white/20 p-2 rounded-full transition"
+              >
+                {autoSpeak ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+              </button>
+
+              <Link
+                href="/ambulances"
+                className="inline-flex items-center gap-1 text-xs font-bold bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-full shadow-sm transition"
+              >
+                <Ambulance className="h-3.5 w-3.5" />
+                <span>108 SOS</span>
+              </Link>
+            </div>
+          </header>
+
+          {/* Slim Quick Tools & Disclaimer Sub-Bar */}
+          <div className="bg-slate-50/90 border-b border-slate-200/80 px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openPrescriptionPanel}
+                className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border transition ${
+                  rxPanelOpen
+                    ? "bg-emerald-600 text-white border-emerald-600 shadow-xs"
+                    : "bg-white hover:bg-emerald-50 text-slate-700 border-slate-200"
+                }`}
+              >
+                <Pill className="h-3.5 w-3.5 text-emerald-600" />
+                <span className={rxPanelOpen ? "text-white" : ""}>{copy.rxButton}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  sendTextMessage(copy.chips.find((c) => c.isHospital)?.prompt || "Nearest hospital")
+                }
+                disabled={loading}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold bg-white hover:bg-teal-50 text-slate-700 border border-slate-200 px-3 py-1 rounded-full transition"
+              >
+                <MapPin className="h-3.5 w-3.5 text-teal-600" />
+                <span>{copy.hospitalButton}</span>
+              </button>
+
+              {triageSummary && (triageSummary.symptoms.length > 0 || triageSummary.isEmergency) && (
+                <button
+                  type="button"
+                  onClick={() => setTriageExpanded((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full border transition ${
+                    triageSummary.isEmergency
+                      ? "bg-red-50 text-red-700 border-red-200 hover:bg-red-100"
+                      : "bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100"
+                  }`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  <span>
+                    {triageSummary.isEmergency
+                      ? "Emergency Flagged"
+                      : `${triageSummary.symptoms.length} Symptom${triageSummary.symptoms.length === 1 ? "" : "s"}`}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            <div className="hidden md:flex items-center gap-1.5 text-[11px] text-slate-500">
+              <ShieldAlert className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+              <span className="truncate max-w-md">{copy.disclaimer}</span>
+            </div>
           </div>
-        </div>
 
-        {/* Medical Safety Banner */}
-        <div className="bg-amber-50 border-b border-amber-200/70 px-4 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
-            <span>{copy.disclaimer}</span>
-          </div>
-          <Link
-            href="/ambulances"
-            className="shrink-0 font-bold text-red-700 hover:text-red-800 underline underline-offset-2"
-          >
-            108 SOS →
-          </Link>
-        </div>
+          {/* Expandable Triage Summary Drawer (only when clicked) */}
+          <AnimatePresence>
+            {triageExpanded &&
+              triageSummary &&
+              (triageSummary.symptoms.length > 0 || triageSummary.isEmergency) && (
+                <motion.div
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  className="border-b border-slate-200 bg-slate-50 px-4 sm:px-6 py-2.5 overflow-hidden"
+                >
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                    <span className="font-bold text-slate-600 mr-1">Tracked Symptoms:</span>
+                    {triageSummary.symptoms.map((sym, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2.5 py-0.5 rounded-full bg-white border border-slate-200 font-medium text-slate-700"
+                      >
+                        {sym}
+                      </span>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+          </AnimatePresence>
 
         {/* Feature 4: E-Prescription Voice Explainer Drawer */}
         <AnimatePresence>
@@ -1369,40 +1515,9 @@ function ChatAssistantInner() {
           )}
         </AnimatePresence>
 
-        {/* Rolling Clinical Triage Summary */}
-        {triageSummary && (triageSummary.symptoms.length > 0 || triageSummary.isEmergency) && (
-          <div
-            className={`px-4 py-2 border-b text-xs flex flex-wrap items-center justify-between gap-2 ${
-              triageSummary.isEmergency
-                ? "bg-red-50 border-red-200 text-red-900"
-                : "bg-emerald-50/70 border-emerald-100 text-emerald-900"
-            }`}
-          >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-bold flex items-center gap-1">
-                <Sparkles className="h-3.5 w-3.5" />
-                Triage Summary:
-              </span>
-              {triageSummary.symptoms.map((sym, idx) => (
-                <span
-                  key={idx}
-                  className="px-2 py-0.5 rounded-full bg-white border border-slate-200 font-medium text-slate-700"
-                >
-                  {sym}
-                </span>
-              ))}
-            </div>
-            {triageSummary.isEmergency && (
-              <span className="font-bold text-red-700 flex items-center gap-1">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                Emergency Flagged
-              </span>
-            )}
-          </div>
-        )}
-
         {/* Messages Area */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4 bg-slate-50/40">
+        <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-5 bg-gradient-to-b from-slate-50/70 to-white">
+          <div className="max-w-3xl mx-auto space-y-5">
           {messages.length === 0 && (
             <div className="space-y-4">
               <div className="bg-white border border-emerald-100 rounded-2xl p-4 sm:p-5 shadow-sm flex items-start gap-3">
@@ -1467,17 +1582,28 @@ function ChatAssistantInner() {
               key={msg.id}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.25 }}
-              className={`flex ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
+              transition={{ duration: 0.22 }}
+              className={`flex items-start gap-2.5 ${msg.sender === "user" ? "justify-end" : "justify-start"}`}
             >
-              <div className="max-w-[92%] sm:max-w-[82%] space-y-2">
+              {msg.sender === "bot" && (
                 <div
-                  className={`px-4 py-3.5 rounded-2xl text-sm shadow-sm whitespace-pre-wrap leading-relaxed ${
+                  className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-1 shadow-xs ${
+                    msg.urgency === "EMERGENCY"
+                      ? "bg-red-100 text-red-700 border border-red-200"
+                      : "bg-emerald-100 text-emerald-700 border border-emerald-200"
+                  }`}
+                >
+                  <Bot className="h-4 w-4" />
+                </div>
+              )}
+              <div className="max-w-[88%] sm:max-w-[82%] space-y-2">
+                <div
+                  className={`px-4 py-3.5 rounded-2xl text-[13.5px] sm:text-sm shadow-sm whitespace-pre-wrap leading-relaxed ${
                     msg.sender === "user"
-                      ? "bg-emerald-600 text-white rounded-br-none"
+                      ? "bg-gradient-to-br from-emerald-600 to-teal-600 text-white rounded-br-sm"
                       : msg.urgency === "EMERGENCY"
-                      ? "bg-red-50 border-2 border-red-300 text-red-950 rounded-bl-none"
-                      : "bg-white border border-emerald-100 text-slate-800 rounded-bl-none"
+                      ? "bg-red-50 border-2 border-red-300 text-red-950 rounded-tl-sm"
+                      : "bg-white border border-slate-200/90 text-slate-800 rounded-tl-sm"
                   }`}
                 >
                   {msg.imageUrl && (
@@ -1885,8 +2011,11 @@ function ChatAssistantInner() {
           ))}
 
           {loading && (
-            <div className="flex justify-start">
-              <div className="bg-white border border-emerald-100 px-4 py-3 rounded-2xl text-sm text-slate-600 flex items-center gap-2 shadow-xs">
+            <div className="flex items-start gap-2.5 justify-start">
+              <div className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 flex items-center justify-center shrink-0 mt-0.5">
+                <Bot className="h-4 w-4" />
+              </div>
+              <div className="bg-white border border-emerald-100 px-4 py-3 rounded-2xl rounded-tl-sm text-sm text-slate-600 flex items-center gap-2 shadow-sm">
                 <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
                 <span>{copy.thinkingText}</span>
               </div>
@@ -1895,7 +2024,7 @@ function ChatAssistantInner() {
 
           {isRecordingAudio && (
             <div className="flex justify-center">
-              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2 animate-pulse">
+              <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-2 rounded-full text-xs font-semibold flex items-center gap-2 animate-pulse shadow-xs">
                 <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
                 {copy.recordingText} ({formatDuration(recordingSeconds)})
               </div>
@@ -1904,43 +2033,47 @@ function ChatAssistantInner() {
 
           {isDictating && (
             <div className="flex justify-center">
-              <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-full text-xs font-semibold animate-pulse">
+              <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-full text-xs font-semibold animate-pulse shadow-xs">
                 {copy.listeningText}
               </div>
             </div>
           )}
 
           <div ref={messagesEndRef} />
+          </div>
         </div>
 
-        {/* Live Speaking Bar + Input & Voice Toolbar */}
+        {/* Live Speaking Bar + Modern Composer */}
         {speakingMsgId && (
-          <div className="border-t border-emerald-200 bg-emerald-50 px-4 py-2 flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-emerald-900 flex items-center gap-2">
-              <Volume2 className="h-4 w-4 text-emerald-600 animate-pulse" />
-              Reading response aloud...
-            </span>
-            <Button
-              type="button"
-              size="sm"
-              onClick={stopSpeaking}
-              className="h-7 px-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1"
-            >
-              <Square className="h-3 w-3 fill-current" />
-              Stop Speaking
-            </Button>
+          <div className="border-t border-emerald-200 bg-emerald-50/90 px-4 sm:px-6 py-2">
+            <div className="max-w-3xl mx-auto flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-emerald-900 flex items-center gap-2">
+                <Volume2 className="h-4 w-4 text-emerald-600 animate-pulse" />
+                Reading response aloud...
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                onClick={stopSpeaking}
+                className="h-7 px-3 rounded-full bg-red-600 hover:bg-red-700 text-white text-xs font-bold gap-1 shadow-xs"
+              >
+                <Square className="h-3 w-3 fill-current" />
+                Stop Speaking
+              </Button>
+            </div>
           </div>
         )}
 
-        <div className="border-t border-slate-200 bg-white p-3 sm:p-4 space-y-2.5">
+        <div className="border-t border-slate-200/80 bg-slate-50/70 px-3 sm:px-6 py-3 shrink-0">
+          <div className="max-w-3xl mx-auto space-y-2.5">
           {/* Selected Photo Preview Strip */}
           {selectedImagePreview && (
-            <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-2">
+            <div className="flex items-center justify-between gap-3 bg-white border border-emerald-200 rounded-2xl px-3 py-2 shadow-xs">
               <div className="flex items-center gap-2.5 min-w-0">
                 <img
                   src={selectedImagePreview}
                   alt="Preview"
-                  className="w-12 h-12 rounded-xl object-cover border border-emerald-300 shrink-0"
+                  className="w-12 h-12 rounded-xl object-cover border border-emerald-200 shrink-0"
                 />
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-emerald-900 truncate">
@@ -1954,7 +2087,7 @@ function ChatAssistantInner() {
               <button
                 type="button"
                 onClick={clearSelectedImage}
-                className="p-1.5 rounded-full hover:bg-emerald-200/70 text-emerald-800 shrink-0"
+                className="p-1.5 rounded-full hover:bg-emerald-100 text-emerald-800 shrink-0"
                 aria-label="Remove photo"
               >
                 <X className="h-4 w-4" />
@@ -1962,7 +2095,7 @@ function ChatAssistantInner() {
             </div>
           )}
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 bg-white border border-slate-200/90 rounded-full p-1.5 shadow-sm focus-within:ring-2 focus-within:ring-emerald-500/40 focus-within:border-emerald-400 transition">
             {/* Hidden Image Picker (supports Camera on Mobile & File Picker on Desktop) */}
             <input
               ref={imageInputRef}
@@ -1974,14 +2107,14 @@ function ChatAssistantInner() {
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={() => imageInputRef.current?.click()}
               disabled={loading || isRecordingAudio}
               title="Upload photo of medicine strip, prescription, or injury"
-              className={`rounded-full h-11 w-11 p-0 border-slate-300 shrink-0 ${
+              className={`rounded-full h-10 w-10 p-0 shrink-0 ${
                 selectedImageFile
-                  ? "bg-emerald-100 text-emerald-800 border-emerald-400"
-                  : "text-slate-600 hover:text-emerald-700"
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "text-slate-500 hover:text-emerald-700 hover:bg-emerald-50"
               }`}
             >
               <Camera className="h-4 w-4" />
@@ -1996,7 +2129,7 @@ function ChatAssistantInner() {
                 if (e.key === "Enter" && !loading) sendTextMessage();
               }}
               disabled={loading || isRecordingAudio}
-              className="flex-1 border border-slate-300 rounded-full px-4 sm:px-5 py-2.5 sm:py-3 text-sm focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none disabled:bg-slate-100"
+              className="flex-1 bg-transparent px-2 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none disabled:opacity-60 min-w-0"
             />
 
             {/* Primary Voice Note Mic (Direct Audio -> Gemini) */}
@@ -2009,15 +2142,15 @@ function ChatAssistantInner() {
                   ? "Stop & send voice note"
                   : "Speak in Kumaoni, Garhwali, Hindi or English"
               }
-              className={`rounded-full h-11 px-4 font-semibold transition ${
+              className={`rounded-full h-10 px-3.5 font-semibold transition shrink-0 ${
                 isRecordingAudio
                   ? "bg-red-600 hover:bg-red-700 text-white animate-pulse"
-                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300"
+                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200"
               }`}
             >
               {isRecordingAudio ? (
                 <span className="flex items-center gap-1.5 text-xs">
-                  <Square className="h-4 w-4 fill-current" />
+                  <Square className="h-3.5 w-3.5 fill-current" />
                   Send ({formatDuration(recordingSeconds)})
                 </span>
               ) : (
@@ -2031,12 +2164,14 @@ function ChatAssistantInner() {
             {/* Dictation to Text Input (Browser STT) */}
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               onClick={toggleLiveDictation}
               disabled={loading || isRecordingAudio}
               title="Dictate into text box"
-              className={`rounded-full h-11 w-11 p-0 border-slate-300 ${
-                isDictating ? "bg-emerald-100 text-emerald-700 border-emerald-400" : "text-slate-600"
+              className={`rounded-full h-10 w-10 p-0 shrink-0 ${
+                isDictating
+                  ? "bg-emerald-100 text-emerald-700"
+                  : "text-slate-500 hover:text-emerald-700 hover:bg-slate-100"
               }`}
             >
               <Keyboard className="h-4 w-4" />
@@ -2047,10 +2182,11 @@ function ChatAssistantInner() {
               type="button"
               onClick={() => sendTextMessage()}
               disabled={loading || (!input.trim() && !selectedImageFile) || isRecordingAudio}
-              className="rounded-full h-11 w-11 p-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="rounded-full h-10 w-10 p-0 bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs shrink-0 disabled:opacity-40"
             >
               <Send className="h-4 w-4" />
             </Button>
+          </div>
           </div>
         </div>
         </div>
