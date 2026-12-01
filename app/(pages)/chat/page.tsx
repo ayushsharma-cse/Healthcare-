@@ -34,6 +34,7 @@ import {
   Trash2,
   PanelLeft,
   MessageSquare,
+  Camera,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -100,6 +101,7 @@ interface ChatMessageItem {
   possibleConditions?: string[];
   action?: SuggestedAction;
   isVoice?: boolean;
+  imageUrl?: string;
   hospitals?: NearbyHospitalItem[];
   hospitalsLoading?: boolean;
   sosBooking?: SosBookingResult;
@@ -311,7 +313,11 @@ function ChatAssistantInner() {
   const recordingTimerRef = useRef<NodeJS.Timeout | null>(null);
   const recognitionRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
   const autoExplainedRef = useRef(false);
+
+  const [selectedImageFile, setSelectedImageFile] = useState<File | null>(null);
+  const [selectedImagePreview, setSelectedImagePreview] = useState<string | null>(null);
 
   const copy = LOCALIZED_COPY[language];
 
@@ -613,15 +619,45 @@ function ChatAssistantInner() {
     }
   };
 
+  const handleImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      alert("Please choose an image file (JPG, PNG, WEBP).");
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      alert("Photo is too large. Please select an image under 6 MB.");
+      return;
+    }
+    if (selectedImagePreview) {
+      URL.revokeObjectURL(selectedImagePreview);
+    }
+    setSelectedImageFile(file);
+    setSelectedImagePreview(URL.createObjectURL(file));
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+  };
+
+  const clearSelectedImage = () => {
+    setSelectedImageFile(null);
+    setSelectedImagePreview(null);
+  };
+
   const sendTextMessage = async (overrideText?: string) => {
     const textToSend = (overrideText ?? input).trim();
-    if (!textToSend || loading) return;
+    const imageToSend = overrideText ? null : selectedImageFile;
+    const previewToShow = overrideText ? null : selectedImagePreview;
+
+    if ((!textToSend && !imageToSend) || loading) return;
 
     const userMsgId = `user-${Date.now()}`;
     const userItem: ChatMessageItem = {
       id: userMsgId,
       sender: "user",
-      text: textToSend,
+      text: textToSend || "📷 Uploaded medical photo",
+      imageUrl: previewToShow || undefined,
     };
 
     const historyPayload = messages.slice(-6).map((m) => ({
@@ -630,20 +666,38 @@ function ChatAssistantInner() {
     }));
 
     setMessages((prev) => [...prev, userItem]);
-    if (!overrideText) setInput("");
+    if (!overrideText) {
+      setInput("");
+      clearSelectedImage();
+    }
     setLoading(true);
 
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          text: textToSend,
-          language,
-          sessionId,
-          history: historyPayload,
-        }),
-      });
+      let res: Response;
+      if (imageToSend) {
+        const formData = new FormData();
+        formData.append("image", imageToSend);
+        formData.append("language", language);
+        if (textToSend) formData.append("text", textToSend);
+        if (sessionId) formData.append("sessionId", sessionId);
+        formData.append("history", JSON.stringify(historyPayload));
+
+        res = await fetch("/api/chat", {
+          method: "POST",
+          body: formData,
+        });
+      } else {
+        res = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: textToSend,
+            language,
+            sessionId,
+            history: historyPayload,
+          }),
+        });
+      }
 
       const data = await safeReadJson(res);
       if (!res.ok) {
@@ -669,12 +723,16 @@ function ChatAssistantInner() {
   };
 
   const sendAudioBlob = async (blob: Blob) => {
+    const imageToSend = selectedImageFile;
+    const previewToShow = selectedImagePreview;
+
     const userMsgId = `voice-${Date.now()}`;
     const userItem: ChatMessageItem = {
       id: userMsgId,
       sender: "user",
-      text: "🎤 Voice message",
+      text: imageToSend ? "🎤 Voice note + Photo" : "🎤 Voice message",
       isVoice: true,
+      imageUrl: previewToShow || undefined,
     };
 
     const historyPayload = messages.slice(-6).map((m) => ({
@@ -683,11 +741,13 @@ function ChatAssistantInner() {
     }));
 
     setMessages((prev) => [...prev, userItem]);
+    if (imageToSend) clearSelectedImage();
     setLoading(true);
 
     try {
       const formData = new FormData();
       formData.append("audio", blob, "voice-note.webm");
+      if (imageToSend) formData.append("image", imageToSend);
       formData.append("language", language);
       if (sessionId) formData.append("sessionId", sessionId);
       formData.append("history", JSON.stringify(historyPayload));
@@ -1420,6 +1480,13 @@ function ChatAssistantInner() {
                       : "bg-white border border-emerald-100 text-slate-800 rounded-bl-none"
                   }`}
                 >
+                  {msg.imageUrl && (
+                    <img
+                      src={msg.imageUrl}
+                      alt="Uploaded medical photo"
+                      className="mb-2 rounded-xl max-h-52 w-auto object-contain border border-white/30 bg-black/10"
+                    />
+                  )}
                   <p>{msg.text}</p>
 
                   {msg.heardText && msg.isVoice && (
@@ -1865,8 +1932,61 @@ function ChatAssistantInner() {
           </div>
         )}
 
-        <div className="border-t border-slate-200 bg-white p-3 sm:p-4">
+        <div className="border-t border-slate-200 bg-white p-3 sm:p-4 space-y-2.5">
+          {/* Selected Photo Preview Strip */}
+          {selectedImagePreview && (
+            <div className="flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img
+                  src={selectedImagePreview}
+                  alt="Preview"
+                  className="w-12 h-12 rounded-xl object-cover border border-emerald-300 shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-emerald-900 truncate">
+                    {selectedImageFile?.name || "Photo attached"}
+                  </p>
+                  <p className="text-[11px] text-emerald-700">
+                    Add a question, speak, or tap Send to inspect this photo
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearSelectedImage}
+                className="p-1.5 rounded-full hover:bg-emerald-200/70 text-emerald-800 shrink-0"
+                aria-label="Remove photo"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          )}
+
           <div className="flex items-center gap-2">
+            {/* Hidden Image Picker (supports Camera on Mobile & File Picker on Desktop) */}
+            <input
+              ref={imageInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+            />
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => imageInputRef.current?.click()}
+              disabled={loading || isRecordingAudio}
+              title="Upload photo of medicine strip, prescription, or injury"
+              className={`rounded-full h-11 w-11 p-0 border-slate-300 shrink-0 ${
+                selectedImageFile
+                  ? "bg-emerald-100 text-emerald-800 border-emerald-400"
+                  : "text-slate-600 hover:text-emerald-700"
+              }`}
+            >
+              <Camera className="h-4 w-4" />
+            </Button>
+
             <input
               type="text"
               value={input}
@@ -1922,11 +2042,11 @@ function ChatAssistantInner() {
               <Keyboard className="h-4 w-4" />
             </Button>
 
-            {/* Send Text */}
+            {/* Send Text / Photo */}
             <Button
               type="button"
               onClick={() => sendTextMessage()}
-              disabled={loading || !input.trim() || isRecordingAudio}
+              disabled={loading || (!input.trim() && !selectedImageFile) || isRecordingAudio}
               className="rounded-full h-11 w-11 p-0 bg-emerald-600 hover:bg-emerald-700 text-white"
             >
               <Send className="h-4 w-4" />

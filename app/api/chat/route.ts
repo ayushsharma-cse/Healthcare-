@@ -18,6 +18,16 @@ export const dynamic = "force-dynamic";
 
 const ALLOWED_LANGUAGES = new Set<SupportedLanguage>(["en", "hi", "garhwali", "kumaoni"]);
 const MAX_AUDIO_BYTES = 8 * 1024 * 1024; // 8 MB
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024; // 6 MB
+const ALLOWED_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/webp",
+  "image/heic",
+  "image/heif",
+  "image/gif",
+]);
 
 function normalizeLanguage(val: unknown): SupportedLanguage {
   const s = String(val || "hi").toLowerCase() as SupportedLanguage;
@@ -114,6 +124,8 @@ export async function POST(req: Request) {
     let text = "";
     let audioBase64: string | undefined;
     let audioMimeType: string | undefined;
+    let imageBase64: string | undefined;
+    let imageMimeType: string | undefined;
     let sessionId: string | null = null;
     let history: ChatTurnInput[] = [];
     let mode: string | undefined;
@@ -146,6 +158,26 @@ export async function POST(req: Request) {
         const arrayBuffer = await audioFile.arrayBuffer();
         audioBase64 = Buffer.from(arrayBuffer).toString("base64");
         audioMimeType = (audioFile.type || "audio/webm").split(";")[0];
+      }
+
+      const imageFile = formData.get("image");
+      if (imageFile instanceof File) {
+        if (imageFile.size > MAX_IMAGE_BYTES) {
+          return NextResponse.json(
+            { message: "Image is too large. Please upload a photo under 6 MB." },
+            { status: 400 }
+          );
+        }
+        const rawMime = (imageFile.type || "image/jpeg").toLowerCase().split(";")[0];
+        if (!ALLOWED_IMAGE_TYPES.has(rawMime)) {
+          return NextResponse.json(
+            { message: "Unsupported image format. Please upload JPG, PNG, or WEBP." },
+            { status: 400 }
+          );
+        }
+        const arrayBuffer = await imageFile.arrayBuffer();
+        imageBase64 = Buffer.from(arrayBuffer).toString("base64");
+        imageMimeType = rawMime === "image/jpg" ? "image/jpeg" : rawMime;
       }
     } else {
       const body = await req.json();
@@ -212,9 +244,9 @@ export async function POST(req: Request) {
       });
     }
 
-    if (!text.trim() && !audioBase64) {
+    if (!text.trim() && !audioBase64 && !imageBase64) {
       return NextResponse.json(
-        { message: "Please enter a message or record a voice note." },
+        { message: "Please enter a message, upload a photo, or record a voice note." },
         { status: 400 }
       );
     }
@@ -223,16 +255,22 @@ export async function POST(req: Request) {
       text,
       audioBase64,
       audioMimeType,
+      imageBase64,
+      imageMimeType,
       language,
       history,
     });
+
+    const userHistoryText = imageBase64
+      ? `[Photo${text.trim() ? `: ${text.trim()}` : result.assessmentType ? `: ${result.assessmentType}` : ""}]`
+      : result.heardText || text.trim();
 
     const savedSessionId = await persistChatTurn({
       sessionId,
       userEmail,
       userName,
       language,
-      userText: result.heardText || text.trim(),
+      userText: userHistoryText,
       result,
     });
 

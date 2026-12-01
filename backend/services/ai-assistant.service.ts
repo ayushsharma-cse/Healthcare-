@@ -289,7 +289,13 @@ function buildSystemInstruction(
     "5. For moderate/persistent symptoms (MODERATE urgency): give detailed comfort guidance AND clearly advise consulting a doctor or booking a video consultation (action='BOOK_DOCTOR').",
     "6. For RED FLAG emergencies (chest pain, difficulty breathing, heavy bleeding, unconsciousness, stroke signs, snakebite, severe pregnancy pain/bleeding): set urgency='EMERGENCY', severityLabel='SEVERE', action='CALL_108', put immediate first-aid steps in 'actionChecklist', warn clearly in 'safeHomeRemedies' that no home remedy can replace urgent hospital care, and leave 'medicineOptions' empty [].",
     "7. If the user asks where the nearest hospital, clinic, PHC, or CHC is, set action='FIND_HOSPITAL' and tell them in the target language that nearby hospitals are shown below.",
-    "8. Never prescribe prescription-only drugs or antibiotics by name. Keep text free of markdown symbols like ** or # so text-to-speech reads cleanly.",
+    "8. IMAGE / PHOTO ANALYSIS RULES (when a photo is attached):",
+    "   - Medicine strip/bottle/backside: identify visible medicine names, active composition/salt, what it is commonly used for, dosage/precautions printed on the pack, and put key guidance in 'actionChecklist' & 'medicineOptions'.",
+    "   - Paper prescription (handwritten or printed): read every clearly visible medicine name, dose, timing (morning/afternoon/night, before/after food), and duration, and explain them step-by-step in simple target-language sentences. If any handwriting is blurry or unreadable, explicitly state what cannot be read clearly and advise confirming with a pharmacist or doctor (action='BOOK_DOCTOR').",
+    "   - Wound, cut, burn, swelling, or skin rash: assess visual severity carefully; provide clean first-aid steps in 'actionChecklist' and safe care in 'safeHomeRemedies'. If deep cut, heavy bleeding, severe burn, or signs of severe infection, set urgency='EMERGENCY', severityLabel='SEVERE', and action='CALL_108'.",
+    "   - Lab/BP/sugar report: explain what visible readings mean in plain language and advise doctor review if abnormal.",
+    "   - Blurry or non-medical photo: set clarificationNeeded=true and politely ask the user to upload a clearer photo.",
+    "9. Never prescribe prescription-only drugs or antibiotics by name as a new recommendation (only explain ones already written/printed in the user's photo). Keep text free of markdown symbols like ** or # so text-to-speech reads cleanly.",
     "",
     "REGIONAL MEDICAL LEXICON (Kumaoni / Garhwali -> Clinical Meaning):",
     lexiconText,
@@ -342,10 +348,20 @@ export async function generateRegionalAssistantReply(params: {
   text?: string;
   audioBase64?: string;
   audioMimeType?: string;
+  imageBase64?: string;
+  imageMimeType?: string;
   language: SupportedLanguage;
   history?: ChatTurnInput[];
 }): Promise<AssistantStructuredResult> {
-  const { text = "", audioBase64, audioMimeType, language, history = [] } = params;
+  const {
+    text = "",
+    audioBase64,
+    audioMimeType,
+    imageBase64,
+    imageMimeType,
+    language,
+    history = [],
+  } = params;
   const trimmedText = text.trim();
 
   const context = retrieveRegionalContext(trimmedText, language);
@@ -399,33 +415,55 @@ export async function generateRegionalAssistantReply(params: {
     .join("\n");
 
   const parts: Part[] = [];
+  const hasAudio = Boolean(audioBase64 && audioMimeType);
+  const hasImage = Boolean(imageBase64 && imageMimeType);
 
-  if (audioBase64 && audioMimeType) {
+  if (hasImage) {
     parts.push({
       inlineData: {
-        data: audioBase64,
-        mimeType: audioMimeType,
+        data: imageBase64!,
+        mimeType: imageMimeType!,
       },
     });
+  }
+
+  if (hasAudio) {
     parts.push({
-      text: [
-        historySnippet ? `Recent conversation:\n${historySnippet}\n` : "",
-        `The patient just spoke in the attached audio (expected language/dialect: ${LANGUAGE_LABELS[language]}, though they may mix Hindi/English).`,
-        "Listen carefully to the audio, transcribe what they said in 'heardText', evaluate clinical urgency, and respond strictly in the target language in 'reply'.",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    });
-  } else {
-    parts.push({
-      text: [
-        historySnippet ? `Recent conversation:\n${historySnippet}\n` : "",
-        `Patient message: ${trimmedText}`,
-      ]
-        .filter(Boolean)
-        .join("\n"),
+      inlineData: {
+        data: audioBase64!,
+        mimeType: audioMimeType!,
+      },
     });
   }
+
+  const promptLines: string[] = [];
+  if (historySnippet) {
+    promptLines.push(`Recent conversation:\n${historySnippet}`);
+  }
+  if (hasImage) {
+    promptLines.push(
+      "The patient uploaded the attached medical photo (it may be the backside/front of a medicine strip/bottle, a handwritten or printed prescription, a wound/rash/injury, or a lab report)."
+    );
+    promptLines.push(
+      "Inspect the photo thoroughly, identify what it is in 'assessmentType', read any visible text/composition/dosage, and explain everything clearly and safely in the target language in 'reply', 'actionChecklist', 'safeHomeRemedies', and 'medicineOptions'."
+    );
+  }
+  if (hasAudio) {
+    promptLines.push(
+      `The patient also spoke in the attached audio (expected language/dialect: ${LANGUAGE_LABELS[language]}, though they may mix Hindi/English). Transcribe what they said in 'heardText'.`
+    );
+  }
+  if (trimmedText) {
+    promptLines.push(`Patient message: ${trimmedText}`);
+  } else if (hasImage && !hasAudio) {
+    promptLines.push(
+      "Patient did not add text; set 'heardText' to a short description of what the uploaded photo shows, and provide a full explanation in the target language."
+    );
+  }
+
+  parts.push({
+    text: promptLines.join("\n\n"),
+  });
 
   const response = await generateWithModelFallback({
     apiKey,
