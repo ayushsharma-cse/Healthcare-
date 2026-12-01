@@ -4,7 +4,23 @@ import kb from "@/backend/data/regional-medical-kb.json";
 
 export type SupportedLanguage = "en" | "hi" | "garhwali" | "kumaoni";
 export type UrgencyLevel = "LOW" | "MODERATE" | "EMERGENCY";
-export type SuggestedAction = "HOME_CARE" | "BOOK_DOCTOR" | "CALL_108";
+export type SuggestedAction = "HOME_CARE" | "BOOK_DOCTOR" | "CALL_108" | "FIND_HOSPITAL";
+
+export interface PrescriptionMedItem {
+  name: string;
+  dosage: string;
+  frequency: string;
+  duration: string;
+  instructions?: string;
+}
+
+export interface PrescriptionExplainInput {
+  id?: string;
+  doctorName?: string;
+  hospitalName?: string;
+  medications: PrescriptionMedItem[];
+  notes?: string | null;
+}
 
 export interface ChatTurnInput {
   sender: "user" | "bot";
@@ -15,6 +31,11 @@ export interface AssistantStructuredResult {
   heardText: string;
   reply: string;
   urgency: UrgencyLevel;
+  assessmentType?: string;
+  severityLabel?: "LOW" | "MODERATE" | "SEVERE";
+  actionChecklist?: string[];
+  safeHomeRemedies?: string[];
+  medicineOptions?: string[];
   symptoms: string[];
   possibleConditions: string[];
   action: SuggestedAction;
@@ -44,6 +65,38 @@ interface ExamplePair {
 
 const LEXICON = kb.lexicon as LexiconEntry[];
 const EXAMPLES = kb.examples as ExamplePair[];
+const GEMINI_MODEL_CANDIDATES = [
+  "gemini-3.1-flash-lite",
+  "gemini-3-flash-preview",
+  "gemini-3.8-flash",
+  "gemini-3.1-flash-lite-preview",
+] as const;
+
+async function generateWithModelFallback(params: {
+  apiKey: string;
+  systemInstruction: string;
+  generationConfig: Record<string, unknown>;
+  contents: Part[] | string;
+}) {
+  const genAI = new GoogleGenerativeAI(params.apiKey);
+  let lastError: unknown = null;
+
+  for (const modelName of GEMINI_MODEL_CANDIDATES) {
+    try {
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        systemInstruction: params.systemInstruction,
+        generationConfig: params.generationConfig,
+      });
+      return await model.generateContent(params.contents);
+    } catch (err) {
+      lastError = err;
+      console.warn(`Gemini model ${modelName} failed, trying fallback:`, (err as Error)?.message);
+    }
+  }
+
+  throw lastError || new Error("All Gemini models failed");
+}
 
 const LANGUAGE_LABELS: Record<SupportedLanguage, string> = {
   en: "English",
@@ -80,7 +133,35 @@ const RESPONSE_SCHEMA: ResponseSchema = {
     reply: {
       type: SchemaType.STRING,
       description:
-        "Empathetic, medically safe response written strictly in the requested target language and script (2-4 concise sentences).",
+        "Detailed, warm, empathetic, medically safe explanation written strictly in the requested target language and script (3-6 helpful sentences explaining what it may be, rest/care advice, and when to seek doctor/hospital care).",
+    },
+    assessmentType: {
+      type: SchemaType.STRING,
+      description: "Short 1-4 word detected condition or injury type (e.g., 'Weakness & Fatigue', 'Headache', 'Severe Cut / Bleeding').",
+    },
+    severityLabel: {
+      type: SchemaType.STRING,
+      format: "enum",
+      enum: ["LOW", "MODERATE", "SEVERE"],
+      description: "Overall clinical severity label for the assessment card.",
+    },
+    actionChecklist: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description:
+        "3 to 4 concrete, step-by-step first-aid or care actions written strictly in the target language (clear, actionable sentences).",
+    },
+    safeHomeRemedies: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description:
+        "2 to 4 safe home-care remedies in the target language; for SEVERE emergencies, give 1 clear warning in the target language stating home remedies are not safe and immediate hospital/108 care is required.",
+    },
+    medicineOptions: {
+      type: SchemaType.ARRAY,
+      items: { type: SchemaType.STRING },
+      description:
+        "Up to 3 safe OTC / supportive options (such as ORS, Paracetamol, Vitamin C, hydration) phrased gently in the target language (e.g., 'Oral Rehydration Solution (ORS) — पानी की कमी खातिर एक ठीक विकल्प छ।'); return empty [] for critical trauma/emergencies or prescription-only scenarios.",
     },
     urgency: {
       type: SchemaType.STRING,
@@ -102,8 +183,9 @@ const RESPONSE_SCHEMA: ResponseSchema = {
     action: {
       type: SchemaType.STRING,
       format: "enum",
-      enum: ["HOME_CARE", "BOOK_DOCTOR", "CALL_108"],
-      description: "Recommended next action aligned with urgency.",
+      enum: ["HOME_CARE", "BOOK_DOCTOR", "CALL_108", "FIND_HOSPITAL"],
+      description:
+        "Recommended next action aligned with urgency; use FIND_HOSPITAL when the user asks for nearby hospitals, clinics, or PHCs.",
     },
     clarificationNeeded: {
       type: SchemaType.BOOLEAN,
@@ -117,6 +199,11 @@ const RESPONSE_SCHEMA: ResponseSchema = {
     "symptoms",
     "possibleConditions",
     "action",
+    "assessmentType",
+    "severityLabel",
+    "actionChecklist",
+    "safeHomeRemedies",
+    "medicineOptions",
     "clarificationNeeded",
   ],
 };
@@ -197,10 +284,12 @@ function buildSystemInstruction(
     "CLINICAL & SAFETY RULES:",
     "1. Understand the user's message whether it arrives as text (Devanagari or Romanized) OR spoken audio in Kumaoni, Garhwali, Hindi, or English.",
     "2. If audio is noisy, unclear, or the symptom is too vague (e.g., 'I feel unwell'), set clarificationNeeded=true and ask 1 polite follow-up question in the target language instead of guessing.",
-    "3. For mild symptoms (LOW urgency): give safe, practical home care (rest, hydration, ORS, warm water/steam) and mention warning signs.",
-    "4. For moderate/persistent symptoms (MODERATE urgency): give comfort guidance AND clearly advise consulting a doctor or booking a video consultation (action='BOOK_DOCTOR').",
-    "5. For RED FLAG emergencies (chest pain, difficulty breathing, heavy bleeding, unconsciousness, stroke signs, snakebite, severe pregnancy pain/bleeding): set urgency='EMERGENCY', action='CALL_108', keep instructions calm and urgent, and instruct them to call/book free 108 ambulance immediately.",
-    "6. Never prescribe prescription-only drugs or antibiotics by name. Keep replies concise (2-4 sentences) and free of markdown symbols like ** or # so text-to-speech reads cleanly.",
+    "3. Write rich, helpful, reassuring answers in 'reply' (3-6 clear sentences in the target language) — NOT one-liners. Also fill 'assessmentType', 'severityLabel', 'actionChecklist' (3-4 actionable steps), 'safeHomeRemedies' (2-4 safe remedies or clear no-home-remedy warning if severe), and 'medicineOptions' (only safe supportive OTC/ORS/nutritional options when mild/moderate; leave empty [] for severe emergencies).",
+    "4. For mild symptoms (LOW urgency): explain possible simple causes (like fatigue, dehydration, mild viral), give safe home care (rest, hydration, ORS, warm water/steam, balanced food), and mention warning signs.",
+    "5. For moderate/persistent symptoms (MODERATE urgency): give detailed comfort guidance AND clearly advise consulting a doctor or booking a video consultation (action='BOOK_DOCTOR').",
+    "6. For RED FLAG emergencies (chest pain, difficulty breathing, heavy bleeding, unconsciousness, stroke signs, snakebite, severe pregnancy pain/bleeding): set urgency='EMERGENCY', severityLabel='SEVERE', action='CALL_108', put immediate first-aid steps in 'actionChecklist', warn clearly in 'safeHomeRemedies' that no home remedy can replace urgent hospital care, and leave 'medicineOptions' empty [].",
+    "7. If the user asks where the nearest hospital, clinic, PHC, or CHC is, set action='FIND_HOSPITAL' and tell them in the target language that nearby hospitals are shown below.",
+    "8. Never prescribe prescription-only drugs or antibiotics by name. Keep text free of markdown symbols like ** or # so text-to-speech reads cleanly.",
     "",
     "REGIONAL MEDICAL LEXICON (Kumaoni / Garhwali -> Clinical Meaning):",
     lexiconText,
@@ -220,6 +309,19 @@ function getEmergencyLocalizedReply(language: SupportedLanguage): string {
       return "यह एक गंभीर मेडिकल इमरजेंसी हो सकती है। कृपया बिल्कुल देरी न करें, आराम से बैठ जाएं और तुरंत नीचे दिए गए बटन से मुफ्त 108 एम्बुलेंस बुलाकर अस्पताल जाएं।";
     default:
       return "This sounds like a potential medical emergency. Please stay calm, rest safely, and immediately dispatch a free 108 ambulance using the button below.";
+  }
+}
+
+function getHospitalFinderLocalizedReply(language: SupportedLanguage): string {
+  switch (language) {
+    case "kumaoni":
+      return "तुमर लोकेशन के हिसाब से सबसे नजदीकी अस्पताल अर स्वास्थ्य केंद्र नीचे दिखाए गए छन।";
+    case "garhwali":
+      return "तुमारी लोकेशन के हिसाब से नजदीकी अस्पताल की सूची नीचे दिखाई गे छौ।";
+    case "hi":
+      return "आपकी लोकेशन के आधार पर सबसे नजदीकी अस्पताल और स्वास्थ्य केंद्र नीचे दिखाए गए हैं।";
+    default:
+      return "Here are the nearest verified hospitals and PHCs based on your location below.";
   }
 }
 
@@ -264,6 +366,20 @@ export async function generateRegionalAssistantReply(params: {
       };
     }
 
+    if (context.matchedTopicIds.includes("nearest_hospital")) {
+      return {
+        heardText: trimmedText,
+        reply: getHospitalFinderLocalizedReply(language),
+        urgency: "MODERATE",
+        symptoms: [],
+        possibleConditions: [],
+        action: "FIND_HOSPITAL",
+        clarificationNeeded: false,
+        matchedTopics: context.matchedTopicIds,
+        usedFallback: true,
+      };
+    }
+
     return {
       heardText: trimmedText,
       reply: getMissingKeyMessage(language),
@@ -276,17 +392,6 @@ export async function generateRegionalAssistantReply(params: {
       usedFallback: true,
     };
   }
-
-  const genAI = new GoogleGenerativeAI(apiKey);
-  const model = genAI.getGenerativeModel({
-    model: "gemini-2.5-flash",
-    systemInstruction: buildSystemInstruction(language, context.lexiconText, context.examplesText),
-    generationConfig: {
-      responseMimeType: "application/json",
-      responseSchema: RESPONSE_SCHEMA,
-      temperature: 0.35,
-    },
-  });
 
   const historySnippet = history
     .slice(-6)
@@ -322,7 +427,16 @@ export async function generateRegionalAssistantReply(params: {
     });
   }
 
-  const response = await model.generateContent(parts);
+  const response = await generateWithModelFallback({
+    apiKey,
+    systemInstruction: buildSystemInstruction(language, context.lexiconText, context.examplesText),
+    generationConfig: {
+      responseMimeType: "application/json",
+      responseSchema: RESPONSE_SCHEMA,
+      temperature: 0.35,
+    },
+    contents: parts,
+  });
   const rawJson = response.response.text().trim();
   const parsed = JSON.parse(rawJson) as Omit<AssistantStructuredResult, "matchedTopics">;
 
@@ -336,8 +450,14 @@ export async function generateRegionalAssistantReply(params: {
     ? "MODERATE"
     : "LOW";
 
+  const isHospitalQuery =
+    parsed.action === "FIND_HOSPITAL" ||
+    postContext.matchedTopicIds.includes("nearest_hospital");
+
   const action: SuggestedAction = isEmergency
     ? "CALL_108"
+    : isHospitalQuery
+    ? "FIND_HOSPITAL"
     : urgency === "MODERATE" && parsed.action === "HOME_CARE"
     ? "BOOK_DOCTOR"
     : parsed.action || "HOME_CARE";
@@ -352,6 +472,26 @@ export async function generateRegionalAssistantReply(params: {
     heardText: parsed.heardText || trimmedText,
     reply: finalReply.replace(/[*#`]/g, "").trim(),
     urgency,
+    assessmentType: parsed.assessmentType || "Health Assessment",
+    severityLabel:
+      urgency === "EMERGENCY"
+        ? "SEVERE"
+        : parsed.severityLabel === "SEVERE"
+        ? "SEVERE"
+        : parsed.severityLabel === "MODERATE" || urgency === "MODERATE"
+        ? "MODERATE"
+        : "LOW",
+    actionChecklist: Array.isArray(parsed.actionChecklist)
+      ? parsed.actionChecklist.slice(0, 5)
+      : [],
+    safeHomeRemedies: Array.isArray(parsed.safeHomeRemedies)
+      ? parsed.safeHomeRemedies.slice(0, 5)
+      : [],
+    medicineOptions: isEmergency
+      ? []
+      : Array.isArray(parsed.medicineOptions)
+      ? parsed.medicineOptions.slice(0, 4)
+      : [],
     symptoms: Array.isArray(parsed.symptoms) ? parsed.symptoms.slice(0, 6) : [],
     possibleConditions: Array.isArray(parsed.possibleConditions)
       ? parsed.possibleConditions.slice(0, 3)
@@ -459,6 +599,8 @@ export async function persistChatTurn(params: {
   }
 }
 
+const OBJECT_ID_REGEX = /^[0-9a-fA-F]{24}$/;
+
 export async function getChatSessionData(params: {
   sessionId?: string | null;
   userEmail?: string | null;
@@ -466,6 +608,7 @@ export async function getChatSessionData(params: {
   const { sessionId, userEmail } = params;
 
   if (sessionId) {
+    if (!OBJECT_ID_REGEX.test(sessionId)) return null;
     const session = await prisma.chatSession.findUnique({
       where: { id: sessionId },
       include: {
@@ -474,7 +617,11 @@ export async function getChatSessionData(params: {
       },
     });
     if (!session) return null;
-    if (userEmail && session.userEmail !== userEmail.trim().toLowerCase() && session.userEmail !== "guest@sanjeevani.local") {
+    if (
+      userEmail &&
+      session.userEmail !== userEmail.trim().toLowerCase() &&
+      session.userEmail !== "guest@sanjeevani.local"
+    ) {
       return null;
     }
     return session;
@@ -491,3 +638,187 @@ export async function getChatSessionData(params: {
     },
   });
 }
+
+export async function listChatSessions(params: {
+  userEmail?: string | null;
+  sessionIds?: string[];
+}) {
+  const validIds = (params.sessionIds || []).filter((id) => OBJECT_ID_REGEX.test(id));
+  const email = params.userEmail?.trim().toLowerCase() || null;
+
+  if (!email && validIds.length === 0) {
+    return [];
+  }
+
+  const whereClause = email
+    ? validIds.length > 0
+      ? {
+          OR: [
+            { userEmail: email },
+            { id: { in: validIds }, userEmail: "guest@sanjeevani.local" },
+          ],
+        }
+      : { userEmail: email }
+    : { id: { in: validIds }, userEmail: "guest@sanjeevani.local" };
+
+  const sessions = await prisma.chatSession.findMany({
+    where: whereClause,
+    orderBy: { startedAt: "desc" },
+    take: 25,
+    include: {
+      messages: {
+        orderBy: { createdAt: "asc" },
+        take: 1,
+        select: { message: true, sender: true },
+      },
+      report: {
+        select: { isEmergency: true, symptoms: true },
+      },
+      _count: {
+        select: { messages: true },
+      },
+    },
+  });
+
+  return sessions.map((s) => ({
+    id: s.id,
+    title: s.messages[0]?.message || "New Health Chat",
+    language: (s.language as SupportedLanguage) || "kumaoni",
+    startedAt: s.startedAt,
+    messageCount: s._count.messages,
+    isEmergency: Boolean(s.report?.isEmergency),
+  }));
+}
+
+export async function deleteChatSession(params: {
+  sessionId: string;
+  userEmail?: string | null;
+}) {
+  if (!OBJECT_ID_REGEX.test(params.sessionId)) return false;
+
+  const existing = await prisma.chatSession.findUnique({
+    where: { id: params.sessionId },
+    select: { id: true, userEmail: true },
+  });
+  if (!existing) return false;
+
+  const email = params.userEmail?.trim().toLowerCase() || null;
+  if (existing.userEmail !== "guest@sanjeevani.local" && existing.userEmail !== email) {
+    return false;
+  }
+
+  await prisma.chatSession.delete({ where: { id: params.sessionId } });
+  return true;
+}
+
+function buildFallbackPrescriptionExplanation(
+  prescription: PrescriptionExplainInput,
+  language: SupportedLanguage
+): string {
+  const meds = Array.isArray(prescription.medications) ? prescription.medications : [];
+  if (meds.length === 0) {
+    return language === "en"
+      ? "No medications were listed in this prescription. Please review the doctor notes or contact your hospital."
+      : "इस पर्चे में कोई दवाई दर्ज नहीं है। कृपया डॉक्टर के नोट्स देखें या अस्पताल से संपर्क करें।";
+  }
+
+  const lines = meds.map((m, idx) => {
+    const instr = m.instructions ? ` (${m.instructions})` : "";
+    if (language === "kumaoni") {
+      return `${idx + 1}. ${m.name} (${m.dosage}): ${m.frequency}, ${m.duration} तक लिया${instr}।`;
+    }
+    if (language === "garhwali") {
+      return `${idx + 1}. ${m.name} (${m.dosage}): ${m.frequency}, ${m.duration} तक खाया${instr}।`;
+    }
+    if (language === "hi") {
+      return `${idx + 1}. ${m.name} (${m.dosage}): ${m.frequency}, ${m.duration} तक लें${instr}।`;
+    }
+    return `${idx + 1}. ${m.name} (${m.dosage}): take ${m.frequency} for ${m.duration}${instr}.`;
+  });
+
+  const noteLine = prescription.notes ? ` Note: ${prescription.notes}` : "";
+  if (language === "kumaoni") {
+    return `डॉक्टर की बताई दवाई को समय इस प्रकार छ: ${lines.join(" ")}${noteLine}`;
+  }
+  if (language === "garhwali") {
+    return `डॉक्टर साहब की बताई दवाई ऐसे लेणी छ: ${lines.join(" ")}${noteLine}`;
+  }
+  if (language === "hi") {
+    return `डॉक्टर द्वारा दी गई दवाइयों का समय इस प्रकार है: ${lines.join(" ")}${noteLine}`;
+  }
+  return `Here is your medication schedule: ${lines.join(" ")}${noteLine}`;
+}
+
+/**
+ * Explain a digital prescription step-by-step in Kumaoni, Garhwali, Hindi, or English
+ */
+export async function explainPrescriptionInDialect(params: {
+  prescription: PrescriptionExplainInput;
+  language: SupportedLanguage;
+}): Promise<AssistantStructuredResult> {
+  const { prescription, language } = params;
+  const apiKey = process.env.GEMINI_API_KEY || process.env.NEXT_PUBLIC_GEMINI_API_KEY;
+  const medsList = Array.isArray(prescription.medications) ? prescription.medications : [];
+
+  const summaryLabel = prescription.doctorName
+    ? `Prescription from Dr. ${prescription.doctorName}${prescription.hospitalName ? ` (${prescription.hospitalName})` : ""}`
+    : "Digital Prescription Explanation";
+
+  if (!apiKey || medsList.length === 0) {
+    return {
+      heardText: summaryLabel,
+      reply: buildFallbackPrescriptionExplanation(prescription, language),
+      urgency: "LOW",
+      symptoms: [],
+      possibleConditions: [],
+      action: "HOME_CARE",
+      clarificationNeeded: false,
+      matchedTopics: [],
+      usedFallback: true,
+    };
+  }
+
+  const medText = medsList
+    .map(
+      (m, idx) =>
+        `${idx + 1}. Name: ${m.name} | Dosage: ${m.dosage} | Frequency: ${m.frequency} | Duration: ${m.duration} | Instructions: ${m.instructions || "None"}`
+    )
+    .join("\n");
+
+  const prompt = [
+    `Doctor: ${prescription.doctorName || "Hospital Doctor"}`,
+    `Hospital: ${prescription.hospitalName || "Sanjeevani Partner Hospital"}`,
+    `Medications:\n${medText}`,
+    `Doctor Clinical Notes: ${prescription.notes || "None"}`,
+    `Please explain this complete prescription clearly in ${LANGUAGE_LABELS[language]} in 3-6 short spoken-friendly sentences.`,
+  ].join("\n\n");
+
+  const result = await generateWithModelFallback({
+    apiKey,
+    systemInstruction: [
+      "You are Sanjeevani AI Pharmacist & Health Guide.",
+      `Target Language: ${LANGUAGE_LABELS[language]}.`,
+      DIALECT_GUIDANCE[language],
+      "Explain each prescribed medicine clearly in simple, warm language so an elderly or rural patient knows: (1) medicine name & dose, (2) when to take it (morning/afternoon/night, before or after food if mentioned), and (3) for how many days.",
+      "Do NOT invent any new medicines, doses, or timings that are not in the prescription.",
+      "Do NOT use markdown characters like ** or # so text-to-speech reads smoothly.",
+    ].join("\n"),
+    generationConfig: {
+      temperature: 0.25,
+    },
+    contents: prompt,
+  });
+  const reply = result.response.text().replace(/[*#`]/g, "").trim();
+
+  return {
+    heardText: summaryLabel,
+    reply,
+    urgency: "LOW",
+    symptoms: [],
+    possibleConditions: [],
+    action: "HOME_CARE",
+    clarificationNeeded: false,
+    matchedTopics: [],
+  };
+}
+

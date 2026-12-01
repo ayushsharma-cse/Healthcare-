@@ -1,11 +1,16 @@
 import { NextResponse } from "next/server";
 import { getServerSession, type NextAuthOptions } from "next-auth";
+import prisma from "@/lib/prisma";
 import { authOptions } from "@/lib/auth";
 import {
+  deleteChatSession,
+  explainPrescriptionInDialect,
   generateRegionalAssistantReply,
   getChatSessionData,
+  listChatSessions,
   persistChatTurn,
   type ChatTurnInput,
+  type PrescriptionMedItem,
   type SupportedLanguage,
 } from "@/backend/services/ai-assistant.service";
 
@@ -44,8 +49,19 @@ export async function GET(req: Request) {
   try {
     const { userEmail } = await getAuthenticatedUser();
     const { searchParams } = new URL(req.url);
-    const sessionId = searchParams.get("sessionId");
+    const listMode = searchParams.get("list") === "1";
+    const sessionIdsParam = searchParams.get("sessionIds") || "";
+    const sessionIds = sessionIdsParam
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
 
+    if (listMode) {
+      const sessions = await listChatSessions({ userEmail, sessionIds });
+      return NextResponse.json({ sessions });
+    }
+
+    const sessionId = searchParams.get("sessionId");
     const chatSession = await getChatSessionData({ sessionId, userEmail });
     if (!chatSession) {
       return NextResponse.json({ session: null });
@@ -70,6 +86,24 @@ export async function GET(req: Request) {
   }
 }
 
+export async function DELETE(req: Request) {
+  try {
+    const { userEmail } = await getAuthenticatedUser();
+    const { searchParams } = new URL(req.url);
+    const sessionId = searchParams.get("sessionId");
+
+    if (!sessionId) {
+      return NextResponse.json({ message: "sessionId is required" }, { status: 400 });
+    }
+
+    const deleted = await deleteChatSession({ sessionId, userEmail });
+    return NextResponse.json({ deleted });
+  } catch (error) {
+    console.error("DELETE /api/chat error:", error);
+    return NextResponse.json({ message: "Failed to delete chat" }, { status: 500 });
+  }
+}
+
 export async function POST(req: Request) {
   let language: SupportedLanguage = "hi";
 
@@ -82,6 +116,9 @@ export async function POST(req: Request) {
     let audioMimeType: string | undefined;
     let sessionId: string | null = null;
     let history: ChatTurnInput[] = [];
+    let mode: string | undefined;
+    let prescriptionId: string | undefined;
+    let inlinePrescription: any = null;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await req.formData();
@@ -116,6 +153,63 @@ export async function POST(req: Request) {
       sessionId = body?.sessionId ? String(body.sessionId) : null;
       text = typeof body?.text === "string" ? body.text : "";
       history = Array.isArray(body?.history) ? body.history : [];
+      mode = typeof body?.mode === "string" ? body.mode : undefined;
+      prescriptionId = typeof body?.prescriptionId === "string" ? body.prescriptionId : undefined;
+      inlinePrescription = body?.prescription || null;
+    }
+
+    if (mode === "explain_prescription") {
+      let rxData = inlinePrescription;
+
+      if (prescriptionId) {
+        const dbRx = await prisma.prescription.findFirst({
+          where: { OR: [{ id: prescriptionId }, { appointmentId: prescriptionId }] },
+          include: {
+            doctor: { select: { name: true } },
+            appointment: { include: { hospital: { select: { name: true } } } },
+          },
+        });
+
+        if (!dbRx) {
+          return NextResponse.json({ message: "Prescription not found." }, { status: 404 });
+        }
+
+        rxData = {
+          id: dbRx.id,
+          doctorName: dbRx.doctor?.name,
+          hospitalName: dbRx.appointment?.hospital?.name,
+          medications: Array.isArray(dbRx.medications)
+            ? (dbRx.medications as unknown as PrescriptionMedItem[])
+            : [],
+          notes: dbRx.notes,
+        };
+      }
+
+      if (!rxData || !Array.isArray(rxData.medications)) {
+        return NextResponse.json(
+          { message: "Valid prescription data or prescriptionId is required." },
+          { status: 400 }
+        );
+      }
+
+      const rxResult = await explainPrescriptionInDialect({
+        prescription: rxData,
+        language,
+      });
+
+      const savedSessionId = await persistChatTurn({
+        sessionId,
+        userEmail,
+        userName,
+        language,
+        userText: rxResult.heardText || "Explain my prescription",
+        result: rxResult,
+      });
+
+      return NextResponse.json({
+        sessionId: savedSessionId,
+        ...rxResult,
+      });
     }
 
     if (!text.trim() && !audioBase64) {
