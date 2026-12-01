@@ -1,0 +1,246 @@
+{
+  "lexicon": [
+    {
+      "id": "headache",
+      "concept": "Headache / Migraine",
+      "urgencyHint": "LOW",
+      "keywords": [
+        "headache", "head pain", "migraine", "sir dard", "sar dard",
+        "सिर दर्द", "सर दर्द", "मूड़ पीर", "मूड पीर", "ख्वार दुखण", "मथा पीर",
+        "mood peer", "mur peer", "khwar dukhan", "matha peer", "sar dukhno"
+      ],
+      "kumaoniTerms": ["मूड़ पीर", "मूड़ ब्यथा", "माथ दुखन"],
+      "garhwaliTerms": ["ख्वार दुखण", "सिर पीर", "मुंड पीर"],
+      "clinicalMeaning": "Headache; check for fever, dehydration, eye strain, high BP, or severe sudden pain/neck stiffness."
+    },
+    {
+      "id": "fever",
+      "concept": "Fever / Chills",
+      "urgencyHint": "MODERATE",
+      "keywords": [
+        "fever", "chills", "temperature", "bukhar", "taap", "jwar",
+        "बुखार", "ताप", "जर", "तातो", "जाड़", "कंपकंपी", "थंड लगण",
+        "tato", "jar", "jaad", "bukhaar", "thand lagno"
+      ],
+      "kumaoniTerms": ["तातो", "जर", "बुखार", "जाड़ लगण"],
+      "garhwaliTerms": ["तातो", "बुखार", "जार", "थंड लगणी"],
+      "clinicalMeaning": "Elevated body temperature; monitor duration (>3 days), high grade (>102F), rash, or confusion."
+    },
+    {
+      "id": "cough_cold",
+      "concept": "Cough / Cold / Sore Throat",
+      "urgencyHint": "LOW",
+      "keywords": [
+        "cough", "cold", "sore throat", "khansi", "zukam", "jukam", "gala",
+        "खांसी", "जुकाम", "सर्दी", "गला खराब", "गळो बैठण", "कास", "खांसि",
+        "khas", "kaas", "gala kharab", "sardi", "naak behna"
+      ],
+      "kumaoniTerms": ["कास", "जुकाम", "गळो बैठण", "सर्दी"],
+      "garhwaliTerms": ["खांसि", "जुकाम", "गळु दुखण", "सर्दी"],
+      "clinicalMeaning": "Upper respiratory symptoms; check if accompanied by high fever, chest pain, or shortness of breath."
+    },
+    {
+      "id": "stomach_gi",
+      "concept": "Stomach Pain / Acidity / Diarrhea / Vomiting",
+      "urgencyHint": "MODERATE",
+      "keywords": [
+        "stomach", "abdomen", "acidity", "gas", "vomit", "vomiting", "diarrhea", "loose motion",
+        "pet dard", "ulti", "dast", "पेट दर्द", "उल्टी", "दस्त", "गैस", "जलन",
+        "पेट ब्यथा", "पेट पीड", "मरोड़", "उबकाई", "ढिढोर", "खट्टो पाणि",
+        "pet byatha", "pet dukhno", "marod", "ulti", "dast"
+      ],
+      "kumaoniTerms": ["पेट ब्यथा", "पेट मरोड़", "उबकाई", "दस्त"],
+      "garhwaliTerms": ["पेट पीर", "पेट दुखण", "मरोड़", "उल्टी"],
+      "clinicalMeaning": "Gastrointestinal distress; emphasize ORS hydration, watch for blood in stool/vomit, severe rigidity, or dehydration."
+    },
+    {
+      "id": "bp_dizziness",
+      "concept": "Dizziness / Weakness / Blood Pressure",
+      "urgencyHint": "MODERATE",
+      "keywords": [
+        "dizzy", "dizziness", "vertigo", "weakness", "bp", "blood pressure", "faint",
+        "chakkar", "kamjori", "चक्कर", "कमजोरी", "बीपी", "घूमण", "भौरी", "आँख अंधेरो",
+        "bhawri", "chakkar aano", "kamjori", "behoshi"
+      ],
+      "kumaoniTerms": ["भौरी आउण", "चक्कर", "कमजोरी", "आँख अंध्यारो"],
+      "garhwaliTerms": ["चक्कर", "घूमण", "कमजोरी", "आँख अंधेरा"],
+      "clinicalMeaning": "Dizziness or presyncope; assess hydration, blood pressure, sugar, or sudden neurological signs."
+    },
+    {
+      "id": "chest_breathing_emergency",
+      "concept": "Chest Pain / Breathing Difficulty (RED FLAG)",
+      "urgencyHint": "EMERGENCY",
+      "keywords": [
+        "chest pain", "heart", "breathing", "breathless", "shortness of breath", "suffocating",
+        "chhati dard", "seene me dard", "saans", "दिल", "छाती दर्द", "सीने में दर्द", "सांस",
+        "साँस फूलण", "हियो धड़कण", "हिया में पीर", "दम घुटण", "साँस नी आणी",
+        "hiyo peer", "chhati peer", "saans phoolan", "saans ni aani", "dam ghutan"
+      ],
+      "kumaoniTerms": ["हिया में पीर", "छाती ब्यथा", "साँस फूलण", "दम घुटण"],
+      "garhwaliTerms": ["छाती पीर", "साँस नी आणी", "दम घुटण", "हियो धड़कण"],
+      "clinicalMeaning": "CRITICAL EMERGENCY: Possible cardiac or acute respiratory event. Immediate 108 ambulance dispatch required."
+    },
+    {
+      "id": "trauma_bleeding_bite",
+      "concept": "Severe Injury / Heavy Bleeding / Snakebite / Unconscious (RED FLAG)",
+      "urgencyHint": "EMERGENCY",
+      "keywords": [
+        "bleeding", "blood", "accident", "fracture", "unconscious", "fainted", "snake", "snakebite", "burn",
+        "khoon", "ragat", "lohu", "saamp", "beosh", "खून", "रगत", "चोट", "सांप", "बेहोश",
+        "रगत बहण", "साँप काटण", "गिर गयो", "हड्डी टूटण", "बेहोशी",
+        "ragat behan", "saamp kaat", "beosh", "haddi toot", "chot"
+      ],
+      "kumaoniTerms": ["रगत बहण", "बेहोश हुण", "साँप काटण", "बड़ी चोट"],
+      "garhwaliTerms": ["लोहू बहण", "बेहोश", "कीड़ा/साँप काटण", "टूटी हड्डी"],
+      "clinicalMeaning": "CRITICAL EMERGENCY: Trauma, hemorrhage, envenomation, or unconsciousness. Immediate 108 ambulance and urgent first-aid safety."
+    },
+    {
+      "id": "maternal_emergency",
+      "concept": "Pregnancy / Labor / Maternal Bleeding (RED FLAG)",
+      "urgencyHint": "EMERGENCY",
+      "keywords": [
+        "pregnant", "pregnancy", "labor", "delivery", "garbh", "prasav",
+        "गर्भवती", "प्रसव", "डिलीवरी", "ब्याण", "गर्भ", "बच्चा होण",
+        "garbhwati", "prasav peeda", "delivery", "bleeding in pregnancy"
+      ],
+      "kumaoniTerms": ["गर्भवती पीड़ा", "प्रसव", "ब्याण ब्यथा"],
+      "garhwaliTerms": ["गर्भवती", "बच्चा होण पीर", "प्रसव"],
+      "clinicalMeaning": "HIGH PRIORITY / EMERGENCY if severe pain, bleeding, water breaking, or reduced fetal movement. Recommend immediate 108 ambulance / hospital care."
+    },
+    {
+      "id": "joint_body_pain",
+      "concept": "Joint Pain / Back Pain / Body Ache",
+      "urgencyHint": "LOW",
+      "keywords": [
+        "joint", "knee", "back pain", "body ache", "jodon", "kamar", "ghutna",
+        "जोड़ों का दर्द", "कमर दर्द", "घुटना", "हाथ पांव पीर", "आंग दुखण", "गात्र ब्यथा",
+        "gatra dukhan", "kamar dukhno", "ghutna peer", "haath paon peer"
+      ],
+      "kumaoniTerms": ["आंग दुखण", "गात्र ब्यथा", "घुडु/कमर पीर"],
+      "garhwaliTerms": ["हाथ-खुट्टा दुखण", "कमर पीर", "जोड़ पीर"],
+      "clinicalMeaning": "Musculoskeletal pain; suggest warm compress, rest, gentle movement, and doctor check if swollen or persistent."
+    }
+  ],
+  "examples": [
+    {
+      "topic": "headache",
+      "urgency": "LOW",
+      "kumaoni": {
+        "user": "म्यर मूड़ भौत दुखणो छ, सुबह बटी पीर छ।",
+        "assistant": "तुम शांत कमरा में आराम करिया अर गुनगुणु पाणि पिया, ताकि शरीर में पाणि की कमी नी हो। माथा पर हल्को ठंडो या गुनगुणु कपड़ो रखिया; अगर चक्कर या तेज बुखार भी आव तो डॉक्टर से जरूर दिखाइया।"
+      },
+      "garhwali": {
+        "user": "मेरो ख्वार भौत दुखणु छौ, काम नी करि सकणु।",
+        "assistant": "तुम थोड़ा देर अंधेरा अर शांत जगह पर लेटि जावा अर खूब पाणि पिया। माथा पर हल्की मालिश या कपड़ो रखि सकदा छन; अगर पीर नी कम हो या उल्टी आव त डॉक्टर तै दिखाइया।"
+      },
+      "hindi": {
+        "user": "मेरे सिर में सुबह से बहुत दर्द हो रहा है।",
+        "assistant": "कृपया शांत कमरे में थोड़ा आराम करें और पर्याप्त पानी पिएं ताकि डिहाइड्रेशन न हो। माथे पर ठंडी या गुनगुनी पट्टी रखें; यदि दर्द तेज हो या चक्कर आएं तो डॉक्टर से सलाह लें।"
+      },
+      "english": {
+        "user": "I have had a strong headache since morning.",
+        "assistant": "Please rest in a quiet, dimly lit room and drink plenty of water to stay hydrated. A cool or warm compress on your forehead may ease the pain; consult a doctor if it worsens or comes with fever or blurred vision."
+      }
+    },
+    {
+      "topic": "fever",
+      "urgency": "MODERATE",
+      "kumaoni": {
+        "user": "म्यर शरीर तातो छ अर जाड़ लगणो छ द्वी दिन बटी।",
+        "assistant": "शरीर में तातो अर जाड़ छ त हल्को सूती कपड़ो पहनिया, माथा पर ताजा पाणि की पट्टी रखिया अर ओआरएस या सादो पाणि बार-बार पिया। द्वी दिन है ज्यादा बुखार छ, त अब नजदीकी डॉक्टर या वीडियो परामर्श से जांच जरूर करा लिया।"
+      },
+      "garhwali": {
+        "user": "मेरा शरीर में द्वी दिन बटी बुखार अर थंड लगणी छौ।",
+        "assistant": "गुनगुणु पाणि अर ओआरएस थोड़ा-थोड़ा करिक पिया, अर माथा पर ताजा पाणि की पट्टी रखिया। द्वी दिन है ज्यादा बुखार रौण ठीक नी छ, इसलिए डॉक्टर से मिलण या वीडियो कॉल पर सलाह लेण जरूरी छ।"
+      },
+      "hindi": {
+        "user": "मुझे दो दिन से बुखार और ठंड लग रही है।",
+        "assistant": "पर्याप्त पानी, नींबू पानी या ओआरएस पीते रहें और माथे पर सामान्य पानी की पट्टी रखें। चूंकि बुखार दो दिन से बना हुआ है, कृपया डॉक्टर से जांच या वीडियो परामर्श जरूर लें।"
+      },
+      "english": {
+        "user": "I have had fever and chills for two days.",
+        "assistant": "Stay well hydrated with water or ORS, rest well, and use a cool damp cloth on your forehead. Because the fever has lasted two days, please consult a doctor or book a video consultation for proper evaluation."
+      }
+    },
+    {
+      "topic": "cough_cold",
+      "urgency": "LOW",
+      "kumaoni": {
+        "user": "म्यर गळो बैठ गयो छ अर कास आणी छ।",
+        "assistant": "गुनगुणा पाणि में थोड़ा नूण डालीक गरारा करिया अर तुलसी-अदरक की गुनगुणी चाय या पाणि पिया। भाप लेण से गळा तै आराम मिललो; अगर साँस फूलण या तेज बुखार हो तो डॉक्टर तै दिखाइया।"
+      },
+      "garhwali": {
+        "user": "मेरो गळु दुखणु छ अर खांसि आणी छौ।",
+        "assistant": "गुनगुणा पाणि में नमक डालिक गरारा करा अर अदरक-तुलसी की गरम चाय या भाप लिया। ठंडी चीजों से परहेज रखिया; अगर खांसि ज्यादा दिन चलि या बुखार आव त डॉक्टर से दिखाइया।"
+      },
+      "hindi": {
+        "user": "मेरा गला बैठा हुआ है और खांसी आ रही है।",
+        "assistant": "गुनगुने नमक के पानी से गरारे करें, भाप लें और अदरक-तुलसी या गुनगुना पानी पिएं। ठंडे पेय से बचें; यदि तेज बुखार या सांस फूलने लगे तो तुरंत डॉक्टर को दिखाएं।"
+      },
+      "english": {
+        "user": "I have a sore throat and cough.",
+        "assistant": "Gargle with warm salt water, inhale gentle steam, and drink warm fluids like ginger-tulsi water or herbal tea. Consult a doctor if you develop high fever or shortness of breath."
+      }
+    },
+    {
+      "topic": "stomach_gi",
+      "urgency": "MODERATE",
+      "kumaoni": {
+        "user": "म्यर पेट में मरोड़ छ अर द्वी बार उल्टी है गे।",
+        "assistant": "एकदम ज्यादा खाना नी खाइया, थोड़ा-थोड़ा करिक ओआरएस या सादो उबळो पाणि पिया ताकि पाणि की कमी नी हो। हल्की खिचड़ी या दाल को पाणि लिया; अगर उल्टी बंद नी हुणी या चक्कर आव तो डॉक्टर तै जरूर दिखाइया।"
+      },
+      "garhwali": {
+        "user": "मेरा पेट में पीर हुणु छ अर उल्टी-दस्त लगि गिन।",
+        "assistant": "पाणि की कमी नी होण द्या, थोड़ा-थोड़ा करिक ओआरएस, छाछ या उबळो पाणि पिया अर हल्को सादो भोजन करिया। अगर बार-बार उल्टी, तेज दर्द या कमजोरी हुणी छ त तुरंत डॉक्टर से सलाह लिया।"
+      },
+      "hindi": {
+        "user": "मेरे पेट में मरोड़ है और दो बार उल्टी हो चुकी है।",
+        "assistant": "थोड़ी-थोड़ी मात्रा में ओआरएस या उबला हुआ पानी पीते रहें ताकि डिहाइड्रेशन न हो, और हल्का सादा भोजन लें। यदि उल्टी न रुके, तेज दर्द हो या कमजोरी बढ़े तो डॉक्टर को जरूर दिखाएं।"
+      },
+      "english": {
+        "user": "I have stomach cramps and have vomited twice.",
+        "assistant": "Take small, frequent sips of ORS or boiled cooled water to prevent dehydration and stick to bland foods like khichdi. See a doctor promptly if vomiting continues, pain becomes severe, or you feel dizzy."
+      }
+    },
+    {
+      "topic": "chest_breathing_emergency",
+      "urgency": "EMERGENCY",
+      "kumaoni": {
+        "user": "म्यर हिया में भौत पीर हुणो छ अर साँस नी आणी।",
+        "assistant": "यो गंभीर आपातकाल हो सकुं छ, बिल्कुल देर नी करिया। तुरंत आराम से बैठ जावा, कसा कपड़ा ढीला करिया अर अभी नीचे दिया बटन से मुफ्त 108 एम्बुलेंस बुलावा!"
+      },
+      "garhwali": {
+        "user": "मेरी छाती में तेज पीर छौ अर साँस फूलणी छ।",
+        "assistant": "यो बहुत गंभीर लक्षण छ, कृपा करिक बिल्कुल इंतजार नी करिया। शांति से बैठ जावा अर तुरंत 108 एम्बुलेंस बुलाइक नजदीकी अस्पताल जावा!"
+      },
+      "hindi": {
+        "user": "मेरी छाती में तेज दर्द है और सांस लेने में दिक्कत हो रही है।",
+        "assistant": "यह गंभीर मेडिकल इमरजेंसी हो सकती है, कृपया बिल्कुल देरी न करें। आराम से बैठ जाएं और तुरंत नीचे दिए गए बटन से मुफ्त 108 एम्बुलेंस बुलाकर अस्पताल जाएं।"
+      },
+      "english": {
+        "user": "I have severe chest pain and difficulty breathing.",
+        "assistant": "This is a potential medical emergency—please do not wait. Sit upright calmly, loosen tight clothing, and dispatch a free 108 ambulance immediately using the button below."
+      }
+    },
+    {
+      "topic": "trauma_bleeding_bite",
+      "urgency": "EMERGENCY",
+      "kumaoni": {
+        "user": "साँप ले काट हालो छ या भौत रगत बहणो छ।",
+        "assistant": "घबराय्या नी, मरीज तै बिल्कुल हिलण नी द्या अर साफ कपड़ा से चोट पर हल्को दबाव रखिया (साँप काटण पर काटो नी या चूसो नी)। तुरंत मुफ्त 108 एम्बुलेंस बुलाइक अस्पताल जावा!"
+      },
+      "garhwali": {
+        "user": "चोट लगिक भौत लोहू बहणु छ या साँप ले काटी।",
+        "assistant": "मरीज तै शांत अर स्थिर रखिया, साफ कपड़ा से बहणा लोहू पर दबाव रखिया (साँप काटण पर घाव पर चीरा नी लगावा)। तुरंत 108 एम्बुलेंस बुलाइक नजदीकी अस्पताल पहुंचवा।"
+      },
+      "hindi": {
+        "user": "बहुत खून बह रहा है या सांप ने काट लिया है।",
+        "assistant": "मरीज को शांत और स्थिर रखें; खून बहने पर साफ कपड़े से सीधा दबाव डालें (सांप काटने पर चीरा न लगाएं)। कृपया तुरंत मुफ्त 108 एम्बुलेंस बुलाकर अस्पताल जाएं।"
+      },
+      "english": {
+        "user": "There is heavy bleeding or a snakebite.",
+        "assistant": "Keep the person calm and still; apply firm pressure with a clean cloth for bleeding (for snakebites, do not cut or tie tightly). Dispatch a free 108 ambulance immediately."
+      }
+    }
+  ]
+}
