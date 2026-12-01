@@ -7,9 +7,10 @@
       "keywords": [
         "headache", "head pain", "migraine", "sir dard", "sar dard",
         "सिर दर्द", "सर दर्द", "मूड़ पीर", "मूड पीर", "ख्वार दुखण", "मथा पीर",
-        "mood peer", "mur peer", "khwar dukhan", "matha peer", "sar dukhno"
+        "ख्वर", "ख्वार", "पीड़", "पीडा", "ख्वर मां पीड़", "म्यर ख्वर",
+        "mood peer", "mur peer", "khwar dukhan", "khwar peer", "matha peer", "sar dukhno"
       ],
-      "kumaoniTerms": ["मूड़ पीर", "मूड़ ब्यथा", "माथ दुखन"],
+      "kumaoniTerms": ["मूड़ पीर", "ख्वर मां पीड़", "मूड़ ब्यथा", "माथ दुखन"],
       "garhwaliTerms": ["ख्वार दुखण", "सिर पीर", "मुंड पीर"],
       "clinicalMeaning": "Headache; check for fever, dehydration, eye strain, high BP, or severe sudden pain/neck stiffness."
     },
@@ -58,8 +59,8 @@
       "concept": "Dizziness / Weakness / Blood Pressure",
       "urgencyHint": "MODERATE",
       "keywords": [
-        "dizzy", "dizziness", "vertigo", "weakness", "bp", "blood pressure", "faint",
-        "chakkar", "kamjori", "चक्कर", "कमजोरी", "बीपी", "घूमण", "भौरी", "आँख अंधेरो",
+        "dizzy", "dizziness", "vertigo", "weakness", "fatigue", "tired", "bp", "blood pressure", "faint",
+        "chakkar", "kamjori", "thakan", "चक्कर", "कमजोरी", "थकान", "बदन में कमजोरी", "बीपी", "घूमण", "भौरी", "आँख अंधेरो",
         "bhawri", "chakkar aano", "kamjori", "behoshi"
       ],
       "kumaoniTerms": ["भौरी आउण", "चक्कर", "कमजोरी", "आँख अंध्यारो"],
@@ -119,6 +120,19 @@
       "kumaoniTerms": ["आंग दुखण", "गात्र ब्यथा", "घुडु/कमर पीर"],
       "garhwaliTerms": ["हाथ-खुट्टा दुखण", "कमर पीर", "जोड़ पीर"],
       "clinicalMeaning": "Musculoskeletal pain; suggest warm compress, rest, gentle movement, and doctor check if swollen or persistent."
+    },
+    {
+      "id": "nearest_hospital",
+      "concept": "Find Nearest Hospital / PHC / Clinic",
+      "urgencyHint": "MODERATE",
+      "keywords": [
+        "nearest hospital", "nearby hospital", "hospital near me", "clinic", "phc", "chc", "doctor near",
+        "अस्पताल", "दवाखाना", "नजदीकी अस्पताल", "पास का अस्पताल", "अस्पताल काँ छ", "अस्पताल कख छ",
+        "aspatal", "dawakhana", "hospital kahan", "hospital kan ch", "hospital kakh ch"
+      ],
+      "kumaoniTerms": ["नजदीकी अस्पताल", "दवाखाना काँ छ"],
+      "garhwaliTerms": ["नजदीकी अस्पताल", "अस्पताल कख छ"],
+      "clinicalMeaning": "User is asking for nearby hospitals, clinics, or PHCs. Set action='FIND_HOSPITAL' so the app displays nearest GPS-sorted hospitals."
     }
   ],
   "examples": [
@@ -240,6 +254,26 @@
       "english": {
         "user": "There is heavy bleeding or a snakebite.",
         "assistant": "Keep the person calm and still; apply firm pressure with a clean cloth for bleeding (for snakebites, do not cut or tie tightly). Dispatch a free 108 ambulance immediately."
+      }
+    },
+    {
+      "topic": "nearest_hospital",
+      "urgency": "MODERATE",
+      "kumaoni": {
+        "user": "म्यर पास में सबसे नजदीकी अस्पताल काँ छ?",
+        "assistant": "मैं अभी तुमर लोकेशन के हिसाब से सबसे नजदीकी सरकारी अर प्राइवेट अस्पताल नीचे दिखाणो छू। तुम सीधे फोन कर सकछा या ओपीडी बुक करि सकछा।"
+      },
+      "garhwali": {
+        "user": "मेरा नजदीक सबसे पास को अस्पताल कख छौ?",
+        "assistant": "मैं अभी तुमारी लोकेशन के हिसाब से नजदीकी अस्पताल की जानकारी नीचे दिखाणु छौ। आपातकाल मा तुरंत 108 एम्बुलेंस भी बुलाइ सकदा छन।"
+      },
+      "hindi": {
+        "user": "मेरे पास सबसे नजदीकी अस्पताल कहाँ है?",
+        "assistant": "मैं आपकी लोकेशन के आधार पर सबसे नजदीकी अस्पतालों और स्वास्थ्य केंद्रों की सूची नीचे दिखा रहा हूँ। आप सीधे कॉल या अपॉइंटमेंट बुक कर सकते हैं।"
+      },
+      "english": {
+        "user": "Where is the nearest hospital or PHC near me?",
+        "assistant": "I am pulling up the nearest verified hospitals and PHCs based on your location below. You can call them directly, open directions, or book an appointment."
       }
     }
   ]

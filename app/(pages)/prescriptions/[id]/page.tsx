@@ -131,7 +131,15 @@ export default function DigitalPrescriptionView() {
           Back to Dashboard
         </Link>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href={`/chat?prescriptionId=${prescription.id}`}
+            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-full shadow-sm transition-all"
+          >
+            <Pill className="w-4 h-4" />
+            Explain with AI Voice
+          </Link>
+
           <a
             href={`https://wa.me/?text=${shareText}`}
             target="_blank"
